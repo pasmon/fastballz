@@ -34,17 +34,26 @@ const TEAM_DEFS = [
   { name: 'CRIMSON HOUNDS', short: 'HOUNDS', color: 0xb8231a, trim: 0xffb347, visor: 0xff5a1f, css: '#e0392c', blurb: 'Your team',
     style: {} },
   { name: 'COBALT WARDENS', short: 'WARDENS', color: 0x2452c4, trim: 0xd9e4ff, visor: 0x4fd2ff, css: '#4b86ff', blurb: 'Balanced',
+    rule: { key: 'warp', name: 'Hot chutes', text: 'The warp chutes fire the ball out a third faster.' },
     style: {} },
   { name: 'RUST JACKALS', short: 'JACKALS', color: 0xc8701c, trim: 0x2b1c10, visor: 0xffe14a, css: '#f0962e', blurb: 'Small, fast, accurate',
+    rule: { key: 'pads', name: 'Live floor', text: 'The shock pads cycle twice as fast.' },
     style: { spd: 1.2, acc: 1, pow: -1, tgh: -1, size: 0.95 } },
   { name: 'ASHEN MAULS', short: 'MAULS', color: 0x7d838b, trim: 0x25282c, visor: 0xff3a2a, css: '#b9c0c8', blurb: 'Huge, slow, hit like trucks',
+    rule: { key: 'bumpers', name: 'Hair-trigger bumpers', text: 'The bumpers are extra springy, for the ball and for bodies.' },
     style: { spd: -1.2, pow: 2, tgh: 1, acc: -1, size: 1.07 } },
   { name: 'VENOM SAINTS', short: 'SAINTS', color: 0x2f9a35, trim: 0xd8ff6a, visor: 0xb6ff3a, css: '#6ee05a', blurb: 'Vicious, love ground and pound',
+    rule: { key: 'tokens', name: 'Bad medicine', text: 'Power-up tokens come twice as often, and Frenzy twice as likely.' },
     style: { agg: 3, pow: 1, tgh: -1, acc: -0.5 } },
   { name: 'BONE SMELTERS', short: 'SMELTERS', color: 0xd2c7ab, trim: 0x5a3b22, visor: 0xff9a1a, css: '#e8dcc0', blurb: 'Tough and dirty, the champions',
+    rule: { key: 'stars', name: 'Gilded stars', text: 'Wall stars are worth double, and a star sweep pays 25 credits.' },
     style: { spd: 0.5, pow: 1, tgh: 1, acc: 0.5, agg: 1 } },
 ];
 const ROUNDS = 5, SQUAD_MAX = 8, SQUAD_MIN = 5;
+// Economy (v0.4 part 2). One currency, credits.
+const START_CREDITS = 200, MARKET_SIZE = 4;
+const PAY = { base: 50, perPoint: 0.2, win: 50, draw: 20, kill: 15, ko: 5, sweep: 25 };
+const CHROME = { armL: { price: 110, stat: 'pow' }, armR: { price: 110, stat: 'pow' }, legL: { price: 150, stat: 'spd' }, legR: { price: 150, stat: 'spd' } };
 const SAVE_KEY = 'ironball.career', SAVE_V = 1;
 
 // ---------------------------------------------------------------- helpers
@@ -58,7 +67,7 @@ const byId = (t, id) => t.roster.find(p => p.id === id);
 const xpNeed = lvl => 8 + 4 * lvl;                // level 1 -> 2 needs 12, 2 -> 3 needs 16, ...
 const cap = s => s.charAt(0) + s.slice(1).toLowerCase();
 
-function usedNames(c) { const s = new Set(); for (const t of c.teams) for (const p of t.roster) s.add(p.name); return s; }
+function usedNames(c) { const s = new Set(); for (const t of c.teams) for (const p of t.roster) s.add(p.name); for (const p of c.market || []) s.add(p.name); return s; }
 function freshName(c) {
   const used = usedNames(c), free = NAME_POOL.filter(n => !used.has(n));
   return pick(free.length ? free : NAME_POOL);
@@ -71,7 +80,7 @@ function genPlayer(c, pos, teamId, shift = 0) {
   const p = {
     id: c.nextId++, name: freshName(c), pos, base,
     size: clamp(A.size * (S.size || 1) * rand(0.94, 1.06), 0.85, 1.2),
-    limbs: { armL: 1, armR: 1, legL: 1, legR: 1 },
+    limbs: { armL: 1, armR: 1, legL: 1, legR: 1 }, chrome: {},
     xp: 0, lvl: 1, pts: 0, mp: 0, k: 0, g: 0, since: c.season,
   };
   return p;
@@ -88,6 +97,53 @@ function fit(p, slot) {
   let f = rating(p) + (p.pos === want ? 3 : 0);
   if (want === 'GK') f += p.pos === 'GK' ? 3 : (p.base.tgh - 5) * 0.3;
   return f;
+}
+
+// ---------------------------------------------------------------- economy
+const round5 = v => Math.max(5, Math.round(v / 5) * 5);
+function value(p) { return round5(4 * Math.max(2, rating(p)) ** 2 + 25 * (p.lvl - 1)); }
+const price = p => round5(value(p) * 1.15);
+const sellPrice = p => round5(value(p) / 2);
+function marketPlayer(c) {
+  const pos = pick(['GK', 'D', 'D', 'D', 'F', 'F', 'F']), p = genPlayer(c, pos, 0, rand(-1, 0.8));
+  // now and then a veteran from a folded team, already levelled up
+  if (Math.random() < 0.3) { const ups = 1 + Math.floor(rand(0, 3)); p.lvl += ups; p.pts = ups; autoSpend(p); }
+  p.since = null;
+  return p;
+}
+function refreshMarket(c) {
+  c.market = (c.market || []).filter(() => Math.random() < 0.25);   // most of the list moves on each round
+  while (c.market.length < MARKET_SIZE) c.market.push(marketPlayer(c));
+}
+function buy(c, id) {
+  const t = c.teams[0], i = c.market.findIndex(p => p.id === id); if (i < 0) return 'gone';
+  const p = c.market[i], cost = price(p);
+  if (t.roster.length >= SQUAD_MAX) return 'full';
+  if (c.credits < cost) return 'broke';
+  c.credits -= cost; c.market.splice(i, 1); p.since = c.season; t.roster.push(p);
+  c.news.unshift({ cls: 'join', text: `The Hounds sign ${cap(p.name)} (${ARCHETYPES[p.pos].label.toLowerCase()}) for ${cost} credits.` });
+  fixLineup(t); save(c); return 'ok';
+}
+function sell(c, id) {
+  const t = c.teams[0], p = byId(t, id); if (!p) return 'gone';
+  if (t.roster.length <= SQUAD_MIN) return 'min';
+  const got = sellPrice(p);
+  c.credits += got; t.roster = t.roster.filter(q => q !== p); t.lineup = t.lineup.map(x => (x === id ? -1 : x));
+  c.news.unshift({ cls: 'res', text: `${cap(p.name)} is sold for ${got} credits.` });
+  fixLineup(t); save(c); return 'ok';
+}
+function fitChrome(c, id, key) {
+  const p = byId(c.teams[0], id), ch = CHROME[key]; if (!p || !ch || p.limbs[key]) return 'no';
+  if (c.credits < ch.price) return 'broke';
+  c.credits -= ch.price; p.limbs[key] = 1; p.chrome = p.chrome || {}; p.chrome[key] = 1; p.base[ch.stat] = Math.min(10, p.base[ch.stat] + 1);
+  save(c); return 'ok';
+}
+// Older saves (part 1) have no credits, market or chrome yet
+function migrate(c) {
+  if (c.credits == null) c.credits = START_CREDITS;
+  for (const t of c.teams) for (const p of t.roster) if (!p.chrome) p.chrome = {};
+  if (!Array.isArray(c.market)) refreshMarket(c);
+  return c;
 }
 
 // ---------------------------------------------------------------- season
@@ -111,14 +167,16 @@ function standings(c) {
   return c.table.slice().sort((a, b) => b.pts - a.pts || (b.pf - b.pa) - (a.pf - a.pa) || b.pf - a.pf || a.id - b.id);
 }
 function newCareer() {
-  const c = { v: SAVE_V, season: 2189, round: 0, nextId: 1, teams: [], fixtures: null, table: null, news: [], fallen: [], done: false, champion: -1, titles: [] };
+  const c = { v: SAVE_V, season: 2189, round: 0, nextId: 1, teams: [], fixtures: null, table: null, news: [], fallen: [], done: false, champion: -1, titles: [], credits: START_CREDITS, market: [] };
   for (let id = 0; id < TEAM_DEFS.length; id++) {
     const t = { id, roster: [], lineup: [] };
     c.teams.push(t);
-    for (const pos of ['GK', 'D', 'D', 'F', 'F', 'D', 'F', Math.random() < 0.5 ? 'D' : 'F']) t.roster.push(genPlayer(c, pos, id));
+    // you start one short of a full squad, so there is room to sign someone from the market
+    const pos8 = ['GK', 'D', 'D', 'F', 'F', 'D', 'F', Math.random() < 0.5 ? 'D' : 'F'];
+    for (const pos of id === 0 ? pos8.slice(0, 7) : pos8) t.roster.push(genPlayer(c, pos, id));
     t.lineup = t.roster.slice(0, 5).map(p => p.id);
   }
-  c.fixtures = makeFixtures(); c.table = freshTable();
+  c.fixtures = makeFixtures(); c.table = freshTable(); refreshMarket(c);
   c.news = [{ cls: 'hd', text: `SEASON ${c.season} · SIX TEAMS · FIVE ROUNDS · NO SURVIVORS GUARANTEED` }];
   save(c);
   return c;
@@ -255,9 +313,9 @@ function refill(c, news) {
       return n.GK < 1 ? 'GK' : n.D <= n.F ? 'D' : 'F';
     };
     if (t.id === 0) {
-      let added = 0;
-      while (t.roster.length < SQUAD_MIN || (t.roster.length < SQUAD_MAX && added < 1)) {
-        const p = genPlayer(c, need(), 0, -1.2); p.conscript = true; t.roster.push(p); added++;
+      // the market is how you grow the squad; the league only sends conscripts so you can field five
+      while (t.roster.length < SQUAD_MIN) {
+        const p = genPlayer(c, need(), 0, -1.2); p.conscript = true; t.roster.push(p);
         news.push({ cls: 'join', text: `League conscript ${cap(p.name)} (${ARCHETYPES[p.pos].label.toLowerCase()}) reports to the Hounds.` });
       }
     } else {
@@ -294,7 +352,7 @@ function finishMatch(c, res) {
   }
   for (const w of res.limbs) {
     const p = byId(c.teams[w.team === 0 ? 0 : opp], w.id);
-    if (p && !deadIds.has(w.id)) rep.wounds.push({ team: w.team === 0 ? 0 : opp, text: `${cap(p.name)} (${TEAM_DEFS[w.team === 0 ? 0 : opp].short}) loses the ${{ armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' }[w.key]}.` });
+    if (p && !deadIds.has(w.id)) rep.wounds.push({ team: w.team === 0 ? 0 : opp, text: `${cap(p.name)} (${TEAM_DEFS[w.team === 0 ? 0 : opp].short}) loses the ${w.chrome ? 'chrome ' : ''}${{ armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' }[w.key]}.` });
   }
   rep.kos = [];
   for (const k of res.kos || []) {
@@ -316,14 +374,26 @@ function finishMatch(c, res) {
     const before = news.length; simGame(c, og, news);
     rep.others.push(...news.slice(before));
   }
+  // the purse
+  const ourKills = res.deaths.filter(d => d.team !== 0).length, ourKos = (res.kos || []).filter(k => k.team !== 0).length;
+  const purse = [['Appearance fee', PAY.base], ['Match points', Math.round(Math.max(0, us) * PAY.perPoint)]];
+  if (us > them) purse.push(['Win bonus', PAY.win]); else if (us === them) purse.push(['Draw bonus', PAY.draw]);
+  if (ourKills) purse.push([`Kills, ${ourKills} × ${PAY.kill}`, ourKills * PAY.kill]);
+  if (ourKos) purse.push([`Knockouts, ${ourKos} × ${PAY.ko}`, ourKos * PAY.ko]);
+  if (res.sweeps) purse.push([`Star sweeps, ${res.sweeps} × ${PAY.sweep}`, res.sweeps * PAY.sweep]);
+  rep.purse = purse; rep.earned = purse.reduce((a, x) => a + x[1], 0);
+  c.credits = (c.credits || 0) + rep.earned;
   const beforeJoin = news.length;
   refill(c, news);
+  refreshMarket(c);
   rep.joined = news.slice(beforeJoin).map(n => n.text);
   c.round++;
   if (c.round >= ROUNDS) {
     c.done = true; c.champion = standings(c)[0].id;
     news.push({ cls: 'hd', text: `${TEAM_DEFS[c.champion].name} ARE THE CHAMPIONS OF ${c.season}` });
     rep.champion = c.champion;
+    const place = standings(c).findIndex(r => r.id === 0), prize = [300, 200, 140, 100, 70, 50][place];
+    c.credits += prize; rep.purse.push([`Season prize, ${['1st', '2nd', '3rd', '4th', '5th', '6th'][place]} place`, prize]); rep.earned += prize;
   }
   c.news = news.concat(c.news).slice(0, 40);
   rep.table = standings(c).map(r => r.id);
@@ -338,7 +408,7 @@ function load() {
     const s = localStorage.getItem(SAVE_KEY); if (!s) return null;
     const c = JSON.parse(s);
     if (!c || c.v !== SAVE_V || !Array.isArray(c.teams) || c.teams.length !== TEAM_DEFS.length) return null;
-    return c;
+    return migrate(c);
   } catch (e) { return null; }
 }
 function wipe() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* storage unavailable */ } }
@@ -347,7 +417,7 @@ function wipe() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* stor
 const $ = id => document.getElementById(id);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function teamSpan(id, text) { const s = el('span', 'tn', text || TEAM_DEFS[id].short); s.style.color = TEAM_DEFS[id].css; return s; }
-const ui = { c: null, tab: 'table', sel: null, cb: { play() {}, menu() {} }, open: null };
+const ui = { c: null, tab: 'table', sel: null, sellArm: null, msg: null, cb: { play() {}, menu() {} }, open: null };
 
 function statBar(v, color) {
   const bar = el('span', 'bar'), fill = el('i'); fill.style.width = v * 10 + '%'; if (color) fill.style.background = color; bar.appendChild(fill); return bar;
@@ -358,6 +428,8 @@ function renderTable(body) {
   if (f) {
     nx.append(`ROUND ${f.round + 1} OF ${ROUNDS} · `, teamSpan(0), f.homeGame ? ' vs ' : ' at ', teamSpan(f.opp, TEAM_DEFS[f.opp].name));
     const b = el('small', null, TEAM_DEFS[f.opp].blurb.toUpperCase()); nx.appendChild(b);
+    const r = TEAM_DEFS[f.home].rule;
+    if (r) nx.appendChild(el('small', 'rule', `HOUSE RULE, ${TEAM_DEFS[f.home].short} ARENA · ${r.name.toUpperCase()}: ${r.text}`));
   } else {
     nx.append('SEASON OVER · ', teamSpan(c.champion, TEAM_DEFS[c.champion].name), ' ARE CHAMPIONS');
   }
@@ -393,7 +465,8 @@ function renderSquad(body) {
     tr.insertCell().textContent = i >= 0 ? SLOTS[i] : 'BENCH';
     const nm = tr.insertCell(); nm.className = 'nm'; nm.textContent = p.name.toUpperCase();
     const w = wounds(p);
-    const sm = el('small', null, ARCHETYPES[p.pos].label + (p.conscript ? ' · CONSCRIPT' : '') + (w.length ? ' · NO ' + w.map(k => LIMB_SHORT[k]).join(', NO ') : ''));
+    const ch = LIMBS.filter(k => p.chrome && p.chrome[k]);
+    const sm = el('small', null, ARCHETYPES[p.pos].label + (p.conscript ? ' · CONSCRIPT' : '') + (w.length ? ' · NO ' + w.map(k => LIMB_SHORT[k]).join(', NO ') : '') + (ch.length ? ' · CHROME ' + ch.map(k => LIMB_SHORT[k]).join(', ') : ''));
     if (w.length) sm.classList.add('hurt');
     nm.appendChild(sm);
     const lv = tr.insertCell(); lv.textContent = p.lvl; if (p.pts) { lv.appendChild(el('b', 'pts', ` +${p.pts}`)); }
@@ -410,6 +483,7 @@ function renderSquad(body) {
     tr.insertCell().textContent = p.mp;
     tr.insertCell().textContent = p.k;
     const choose = () => {
+      ui.sellArm = null;
       if (ui.sel == null) ui.sel = p.id;
       else if (ui.sel === p.id) ui.sel = null;
       else { swap(t, ui.sel, p.id); ui.sel = null; save(c); }
@@ -419,8 +493,58 @@ function renderSquad(body) {
     tr.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); choose(); } });
   });
   wrap.appendChild(tb); body.appendChild(wrap);
-  body.appendChild(el('p', 'note', `${t.roster.length} of ${SQUAD_MAX} players · Lost limbs never grow back · The dead stay dead`));
+  const sel = ui.sel != null && byId(t, ui.sel);
+  if (sel) body.appendChild(playerActions(c, t, sel));
+  body.appendChild(el('p', 'note', `${t.roster.length} of ${SQUAD_MAX} players · Lost limbs never grow back unless you buy chrome · The dead stay dead`));
 }
+// What you can do with the selected player: sell them, or fit chrome to a lost limb
+function playerActions(c, t, p) {
+  const box = el('div', 'acts');
+  box.appendChild(el('p', 'acthd', `${p.name.toUpperCase()} · WORTH ${value(p)} CR`));
+  const row = el('div', 'actrow');
+  for (const k of wounds(p)) {
+    const ch = CHROME[k], b = el('button', 'act', `CHROME ${LIMB_SHORT[k]} · ${ch.price} CR`); b.type = 'button';
+    b.title = `Restores the limb and adds +1 ${ch.stat.toUpperCase()}`;
+    b.disabled = c.credits < ch.price;
+    b.addEventListener('click', e => { e.stopPropagation(); if (fitChrome(c, p.id, k) === 'ok') { ui.sel = null; flash(`${cap(p.name)} gets a chrome ${LIMB_SHORT[k].toLowerCase().replace('l ', 'left ').replace('r ', 'right ')}. +1 ${ch.stat.toUpperCase()}.`); } render(); });
+    row.appendChild(b);
+  }
+  const sb = el('button', 'act sell', ui.sellArm === p.id ? `TAP AGAIN: SELL FOR ${sellPrice(p)} CR` : `SELL · ${sellPrice(p)} CR`); sb.type = 'button';
+  sb.disabled = t.roster.length <= SQUAD_MIN;
+  if (sb.disabled) sb.title = `You need at least ${SQUAD_MIN} players`;
+  sb.addEventListener('click', e => {
+    e.stopPropagation();
+    if (ui.sellArm !== p.id) { ui.sellArm = p.id; render(); return; }
+    ui.sellArm = null; const name = p.name, got = sellPrice(p);
+    if (sell(c, p.id) === 'ok') { ui.sel = null; flash(`${cap(name)} sold for ${got} credits.`); }
+    render();
+  });
+  row.appendChild(sb); box.appendChild(row);
+  if (wounds(p).length) box.appendChild(el('p', 'note', 'Chrome limbs work like the real thing, add +1 POW (arm) or +1 SPD (leg), and shower sparks when they get ripped off.'));
+  return box;
+}
+function renderMarket(body) {
+  const c = ui.c, t = c.teams[0], full = t.roster.length >= SQUAD_MAX;
+  body.appendChild(el('p', 'note', `Free agents for hire. The list changes every round. ${full ? 'Your squad is full: sell someone on the SQUAD screen to make room.' : `You have room for ${SQUAD_MAX - t.roster.length} more.`}`));
+  const wrap = el('div', 'scroll'), tb = el('table', 'sq mk');
+  const h = tb.insertRow();
+  for (const x of ['PLAYER', 'PRICE', '', 'LV', 'KG', 'SPD', 'POW', 'TGH', 'ACC', 'AGG']) h.appendChild(el('th', null, x));
+  for (const p of c.market) {
+    const tr = tb.insertRow();
+    const nm = tr.insertCell(); nm.className = 'nm'; nm.textContent = p.name.toUpperCase(); nm.appendChild(el('small', null, ARCHETYPES[p.pos].label + (p.lvl > 1 ? ' · VETERAN' : '')));
+    const pr = tr.insertCell(); pr.className = 'pts'; pr.textContent = price(p);
+    const bc = tr.insertCell(), b = el('button', 'act', 'BUY'); b.type = 'button';
+    b.disabled = full || c.credits < price(p);
+    b.addEventListener('click', () => { const name = p.name, cost = price(p); if (buy(c, p.id) === 'ok') flash(`${cap(name)} joins the Hounds for ${cost} credits.`); render(); });
+    bc.appendChild(b);
+    tr.insertCell().textContent = p.lvl;
+    tr.insertCell().textContent = kg(p);
+    for (const k of STATS) { const cell = tr.insertCell(); cell.className = 'stc'; cell.appendChild(statBar(p.base[k])); cell.appendChild(document.createTextNode(p.base[k])); }
+  }
+  wrap.appendChild(tb); body.appendChild(wrap);
+  body.appendChild(el('p', 'note', `Every match pays an appearance fee of ${PAY.base}, a fifth of your match points, ${PAY.win} for a win (${PAY.draw} for a draw), ${PAY.kill} per kill and ${PAY.ko} per knockout. The season's final table pays a prize.`));
+}
+function flash(text) { ui.msg = text; }
 function swap(t, a, b) {
   const L = t.lineup, ia = L.indexOf(a), ib = L.indexOf(b);
   if (ia >= 0 && ib >= 0) { L[ia] = b; L[ib] = a; }
@@ -442,10 +566,11 @@ function renderFallen(body) {
 function render() {
   const c = ui.c;
   $('hubTitle').textContent = `SEASON ${c.season}`;
-  $('hubSub').textContent = c.done ? 'SEASON OVER' : `ROUND ${c.round + 1} OF ${ROUNDS}`;
+  $('hubSub').textContent = (c.done ? 'SEASON OVER' : `ROUND ${c.round + 1} OF ${ROUNDS}`) + ` · ${c.credits} CREDITS`;
   document.querySelectorAll('#hubTabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === ui.tab)));
   const body = $('hubBody'); body.textContent = '';
-  ({ table: renderTable, squad: renderSquad, fallen: renderFallen })[ui.tab](body);
+  if (ui.msg) { body.appendChild(el('p', 'toast', ui.msg)); ui.msg = null; }
+  ({ table: renderTable, squad: renderSquad, market: renderMarket, fallen: renderFallen })[ui.tab](body);
   const pts = c.teams[0].roster.reduce((s, p) => s + p.pts, 0);
   $('hubTabs').querySelector('[data-tab="squad"]').textContent = pts ? `SQUAD +${pts}` : 'SQUAD';
   $('hubPlay').textContent = c.done ? `START SEASON ${c.season + 1}` : `PLAY ROUND ${c.round + 1}`;
@@ -493,6 +618,12 @@ function showReport(c, rep) {
   });
   sec('THE HOUNDS', rows);
   sec('ELSEWHERE THIS ROUND', rep.others.map(n => el('p', n.cls, n.text)));
+  if (rep.purse) {
+    const lines = rep.purse.map(([k, v]) => { const r = el('p', 'res'); r.appendChild(document.createTextNode(`${k} `)); r.appendChild(el('b', 'cr', `+${v}`)); return r; });
+    const tot = el('p', 'res tot'); tot.appendChild(document.createTextNode('Total ')); tot.appendChild(el('b', 'cr', `+${rep.earned} CREDITS · ${c.credits} IN THE BANK`));
+    lines.push(tot);
+    sec('THE PURSE', lines);
+  }
   sec('ARRIVALS', rep.joined, 'join');
   if (rep.champion != null) {
     const ch = el('p', 'champ'); ch.append(teamSpan(rep.champion, TEAM_DEFS[rep.champion].name), ' ARE THE CHAMPIONS');
@@ -507,7 +638,7 @@ function onEnter() {
 }
 function bind(cb) {
   ui.cb = cb;
-  document.querySelectorAll('#hubTabs button').forEach(b => b.addEventListener('click', () => { ui.tab = b.dataset.tab; ui.sel = null; render(); }));
+  document.querySelectorAll('#hubTabs button').forEach(b => b.addEventListener('click', () => { ui.tab = b.dataset.tab; ui.sel = null; ui.sellArm = null; render(); }));
   $('hubPlay').addEventListener('click', () => {
     if (ui.open !== 'hub') return;
     if (ui.c.done) { nextSeason(ui.c); ui.tab = 'table'; render(); return; }
@@ -518,8 +649,8 @@ function bind(cb) {
 }
 
 window.IronLeague = {
-  NAME_POOL, STATS, ARCHETYPES, SLOTS, TEAM_DEFS, ROUNDS, SQUAD_MAX,
-  newCareer, nextSeason, load, save, wipe, fixture, squadFor, finishMatch, standings, kg, wounds, obit,
+  NAME_POOL, STATS, ARCHETYPES, SLOTS, TEAM_DEFS, ROUNDS, SQUAD_MAX, PAY,
+  newCareer, buy, sell, fitChrome, price, value, nextSeason, load, save, wipe, fixture, squadFor, finishMatch, standings, kg, wounds, obit,
   ui: { bind, showHub, showReport, hide, onEnter, isOpen: () => ui.open },
 };
 })();

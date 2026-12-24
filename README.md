@@ -79,11 +79,15 @@ LEAGUE on the start screen starts a career, or continues the one saved in your b
 - **Most hits only knock a player out.** In a league match, a lethal hit usually leaves the player out cold and carried off: they still score 10 for the other team, and the player is back next match. About a third of lethal hits kill (more for the biggest hits, fewer for your Hounds on Easy and Normal).
 - **The dead stay dead.** A player killed in a match is gone for good. The best fit from the bench comes on; with nobody left on the bench, the team plays a man down. A torn-off arm or leg stays lost.
 - **Experience.** Goals, kills, bumper and star hits, surviving and winning all earn experience. Each level gives a point to spend on any stat (up to 10) on the SQUAD screen.
-- **Squad top-ups.** Until the transfer market arrives, the league sends you one weak conscript per round while you have fewer than eight players, and as many as it takes to field five. Rival teams sign free agents up to eight.
-- **Between matches**: a match report (with obituaries), then the hub: TABLE (standings, next fixture, news), SQUAD (tap two players to swap them between the line-up and the bench, spend level-up points) and THE FALLEN (every death of the career).
+- **Credits.** Every match pays: an appearance fee of 50, a fifth of your match points, 50 for a win (20 for a draw), 15 per kill and 5 per knockout. The final table pays a season prize, from 300 for the champions down to 50. You start with 200 and a squad of seven.
+- **Market.** Four free agents are for hire each round, priced by stats and level; some are levelled-up veterans. Sell your own players for half their worth on the SQUAD screen (tap a player, then SELL twice). The squad holds eight, and you can't sell below five. If deaths leave you with fewer than five, the league sends free conscripts.
+- **Chrome.** A lost arm or leg can be replaced with a chrome one (arm 110, leg 150). It works like the real thing, adds +1 POW (arm) or +1 SPD (leg), and shines like steel on the pitch. A big hit can still rip it off, in a shower of sparks and bolts instead of blood, and the bonus goes with it.
+- **House rules.** Each rival's home arena twists one toy: Wardens, the warp chutes fire the ball out faster; Jackals, the shock pads cycle twice as fast; Mauls, the bumpers are extra springy for the ball and for bodies; Saints, power-up tokens come twice as often and Frenzy more often; Smelters, wall stars are worth double and a star sweep pays 25 credits. The Hounds' home is the normal pit. The rule shows on the hub and the fixture sheet.
+- Rival teams sign free agents up to eight.
+- **Between matches**: a match report (with obituaries and the purse), then the hub: TABLE (standings, next fixture, news), SQUAD (tap two players to swap them between the line-up and the bench, spend level-up points, sell, fit chrome), MARKET and THE FALLEN (every death of the career).
 - The career saves to your browser after every match. NEW CAREER under the start buttons wipes it (tap twice).
 - Difficulty still weakens whoever you play against.
 
 ## Roadmap
 
-Next: v0.4 part 2, credits, the transfer market, the chrome shop for lost limbs, and a house rule for each team's arena.
+v0.4 is complete. Next ideas: a longer home-and-away season, promotion and relegation, new arena toys.
