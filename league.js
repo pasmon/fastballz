@@ -324,6 +324,7 @@ function refill(c, news) {
     }
   }
 }
+const LIMB_NAME = { armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' };
 // The engine reports the finished match. res = { fixture, score:[us, them] (engine slots: 0 = Hounds),
 //   stats: { id: { g, k, toy } }, played: [ids], deaths: [{ id, team, killer, killerTeam, style, how }], limbs: [{ id, team, key }] }
 function finishMatch(c, res) {
@@ -352,12 +353,12 @@ function finishMatch(c, res) {
   }
   for (const w of res.limbs) {
     const p = byId(c.teams[w.team === 0 ? 0 : opp], w.id);
-    if (p && !deadIds.has(w.id)) rep.wounds.push({ team: w.team === 0 ? 0 : opp, text: `${cap(p.name)} (${TEAM_DEFS[w.team === 0 ? 0 : opp].short}) loses the ${w.chrome ? 'chrome ' : ''}${{ armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' }[w.key]}.` });
+    if (p && !deadIds.has(w.id)) rep.wounds.push({ team: w.team === 0 ? 0 : opp, name: p.name, what: `${w.chrome ? 'chrome ' : ''}${LIMB_NAME[w.key]}`, text: `${cap(p.name)} (${TEAM_DEFS[w.team === 0 ? 0 : opp].short}) loses the ${w.chrome ? 'chrome ' : ''}${LIMB_NAME[w.key]}.` });
   }
   rep.kos = [];
   for (const k of res.kos || []) {
     const tid = k.team === 0 ? 0 : opp, p = byId(c.teams[tid], k.id);
-    if (p && !deadIds.has(k.id)) rep.kos.push({ team: tid, text: `${cap(p.name)} (${TEAM_DEFS[tid].short}) was carried off out cold. Back next match.` });
+    if (p && !deadIds.has(k.id)) rep.kos.push({ team: tid, name: p.name });
   }
   const news = [{ cls: 'hd', text: `ROUND ${c.round + 1}` }];
   news.push({ cls: 'res', text: `${TEAM_DEFS[f.home].short} ${sh} · ${sa} ${TEAM_DEFS[f.away].short}` });
@@ -417,6 +418,22 @@ function wipe() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* stor
 const $ = id => document.getElementById(id);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function teamSpan(id, text) { const s = el('span', 'tn', text || TEAM_DEFS[id].short); s.style.color = TEAM_DEFS[id].css; return s; }
+// News text says who plays for whom in words: "Aarne (SAINTS)", "Rauno of the Hounds", "SAINTS 20". Turn those into
+// names in the team's colour. Works on the plain text, so news in older saves gets colours too.
+const TEAM_BY_WORD = new Map(TEAM_DEFS.flatMap((t, id) => [[t.short, id], [cap(t.short), id], [t.name, id]]));
+const TEAM_WORDS = [...TEAM_BY_WORD.keys()].sort((a, b) => b.length - a.length).join('|');
+const WHO = new RegExp(`([\\p{L}-]+) \\((${TEAM_WORDS})\\)|([\\p{L}-]+) of the (${TEAM_WORDS})|(${TEAM_WORDS})`, 'gu');
+// names: true leaves the team out and lets the colour say it, for places where both teams are in the heading
+function rich(tag, cls, text, names = false) {
+  const e = el(tag, cls); let at = 0;
+  for (const m of text.matchAll(WHO)) {
+    const id = TEAM_BY_WORD.get(m[2] || m[4] || m[5]), who = m[1] || m[3];
+    e.append(text.slice(at, m.index), teamSpan(id, !who || names ? who || m[0] : m[2] ? `${who} (${m[2]})` : m[0]));
+    at = m.index + m[0].length;
+  }
+  e.append(text.slice(at));
+  return e;
+}
 const ui = { c: null, tab: 'table', sel: null, sellArm: null, msg: null, cb: { play() {}, menu() {} }, open: null };
 
 function statBar(v, color) {
@@ -447,7 +464,7 @@ function renderTable(body) {
   wrap.appendChild(t); body.appendChild(wrap);
   body.appendChild(el('p', 'note', 'Win 3 · Draw 1 · PF/PA match points for and against · K kills'));
   const nw = el('div', 'news'); nw.appendChild(el('h3', null, 'NEWS'));
-  for (const n of c.news.slice(0, 18)) nw.appendChild(el('p', n.cls, n.text));
+  for (const n of c.news.slice(0, 18)) nw.appendChild(rich('p', n.cls, n.text));
   body.appendChild(nw);
 }
 function renderSquad(body) {
@@ -558,7 +575,8 @@ function renderFallen(body) {
   for (const d of c.fallen) {
     const p = el('p', d.team === 0 ? 'dead mine' : 'dead');
     p.appendChild(el('b', null, `${d.season} R${d.round} · `));
-    p.appendChild(document.createTextNode(d.text + ` Level ${d.lvl}, ${d.mp} matches, ${d.k} kills.`));
+    p.appendChild(rich('span', null, d.text));
+    p.appendChild(el('small', null, ` Level ${d.lvl}, ${d.mp} matches, ${d.k} kills.`));
     list.appendChild(p);
   }
   body.appendChild(list);
@@ -591,20 +609,28 @@ function showReport(c, rep) {
   const sc = el('p', 'fixture'); sc.append(teamSpan(0), ` ${rep.score[0]} · ${rep.score[1]} `, teamSpan(rep.opp));
   sc.appendChild(el('small', null, `SEASON ${rep.season} · ROUND ${rep.round} OF ${ROUNDS} · ${rep.homeGame ? 'HOME' : 'AWAY'}`));
   body.appendChild(sc);
-  const sec = (title, lines, cls) => {
+  const sec = (title, lines) => {
     if (!lines.length) return;
-    const d = el('div', 'news'); d.appendChild(el('h3', null, title));
-    for (const l of lines) d.appendChild(typeof l === 'string' ? el('p', cls, l) : l);
+    const d = el('div', 'news'); d.appendChild(rich('h3', null, title));
+    for (const l of lines) d.appendChild(l);
     body.appendChild(d);
   };
-  const mine = rep.deaths.filter(d => d.team === 0).length, theirs = rep.deaths.length - mine;
-  sec(`OBITUARIES · ${theirs} OF THEIRS, ${mine} OF OURS`, rep.deaths.map(d => {
-    const p = el('p', d.team === 0 ? 'dead mine' : 'dead', d.text);
+  const us = TEAM_DEFS[0].short, them = TEAM_DEFS[rep.opp].short, mine = rep.deaths.filter(d => d.team === 0).length;
+  sec(`OBITUARIES · ${them} ${rep.deaths.length - mine}, ${us} ${mine}`, rep.deaths.map(d => {
+    const p = rich('p', d.team === 0 ? 'dead mine' : 'dead', d.text, true);
     if (d.team === 0) p.appendChild(el('small', null, ` Level ${d.lvl}, ${d.mp} matches, ${d.k} kills. Gone for good.`));
     return p;
   }));
-  sec('CARRIED OFF', (rep.kos || []).map(k => el('p', k.team === 0 ? 'wound mine' : 'wound', k.text)));
-  sec('WOUNDS', rep.wounds.map(w => el('p', w.team === 0 ? 'wound mine' : 'wound', w.text)));
+  // one line per team: SAINTS  Joel ×2 · Risto · Alpo
+  const byTeam = (list, label) => [0, rep.opp].filter(id => list.some(x => x.team === id)).map(id => {
+    const per = new Map();
+    for (const x of list) if (x.team === id) per.set(x.name, (per.get(x.name) || []).concat(x));
+    const r = el('p', 'byteam'); r.appendChild(teamSpan(id));
+    r.appendChild(el('span', null, [...per].map(([n, xs]) => label(cap(n), xs)).join(' · ')));
+    return r;
+  });
+  sec('KNOCKED OUT COLD', byTeam(rep.kos || [], (n, xs) => n + (xs.length > 1 ? ` ×${xs.length}` : '')));
+  sec('LIMBS LOST', byTeam(rep.wounds, (n, xs) => `${n}, ${xs.map(x => x.what).join(' and ')}`));
   const rows = rep.players.map(p => {
     const bits = [];
     if (p.g) bits.push(`${p.g} goal${p.g > 1 ? 's' : ''}`);
@@ -612,20 +638,20 @@ function showReport(c, rep) {
     if (p.ko) bits.push(`${p.ko} knockout${p.ko > 1 ? 's' : ''}`);
     if (p.toy) bits.push(`${p.toy} toy hit${p.toy > 1 ? 's' : ''}`);
     const r = el('p', p.dead ? 'dead mine' : 'res');
-    r.appendChild(el('b', null, p.name.toUpperCase()));
+    r.appendChild(teamSpan(0, cap(p.name)));
     r.appendChild(document.createTextNode(` ${p.dead ? '· died' : `+${p.xp} XP`}${bits.length ? ' · ' + bits.join(', ') : ''}`));
     if (p.up && !p.dead) r.appendChild(el('span', 'lvup', ` LEVEL ${p.lvl}!`));
     return r;
   });
   sec('THE HOUNDS', rows);
-  sec('ELSEWHERE THIS ROUND', rep.others.map(n => el('p', n.cls, n.text)));
+  sec('ELSEWHERE THIS ROUND', rep.others.map(n => rich('p', n.cls, n.text)));
   if (rep.purse) {
     const lines = rep.purse.map(([k, v]) => { const r = el('p', 'res'); r.appendChild(document.createTextNode(`${k} `)); r.appendChild(el('b', 'cr', `+${v}`)); return r; });
     const tot = el('p', 'res tot'); tot.appendChild(document.createTextNode('Total ')); tot.appendChild(el('b', 'cr', `+${rep.earned} CREDITS · ${c.credits} IN THE BANK`));
     lines.push(tot);
     sec('THE PURSE', lines);
   }
-  sec('ARRIVALS', rep.joined, 'join');
+  sec('ARRIVALS', rep.joined.map(t => rich('p', 'join', t)));
   if (rep.champion != null) {
     const ch = el('p', 'champ'); ch.append(teamSpan(rep.champion, TEAM_DEFS[rep.champion].name), ' ARE THE CHAMPIONS');
     body.appendChild(ch);

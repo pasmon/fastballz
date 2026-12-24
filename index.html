@@ -150,15 +150,15 @@ table.sq td.stc { min-width: 58px; }
 .plus:focus-visible { outline: 2px solid var(--ash); outline-offset: 1px; }
 b.pts { color: var(--ember); }
 .news { display: grid; gap: 4px; }
-.news h3 { margin: 4px 0 2px; font-size: 11px; letter-spacing: 0.2em; color: var(--dim); }
-.news p { margin: 0; font-size: 13px; letter-spacing: 0.03em; line-height: 1.35; }
+.news h3 { margin: 4px 0 2px; font-size: 12px; letter-spacing: 0.2em; color: var(--dim); }
+/* the words stay neutral here, so that the only colours are the teams' */
+.news p { margin: 0; font-size: 14px; letter-spacing: 0.02em; line-height: 1.4; color: #cbbfb2; }
+.news .tn { font-weight: 700; }
+.news p.byteam { display: grid; grid-template-columns: 84px 1fr; gap: 10px; }
 .news p.hd { font-weight: 700; letter-spacing: 0.16em; color: var(--ember); margin-top: 6px; font-size: 12px; }
 .news p.res { color: var(--ash); }
-.news p.dead { color: #ff6a5a; }
-.news p.dead.mine { color: #ff3a2a; font-weight: 700; }
+.news p.dead.mine { padding-left: 8px; border-left: 2px solid var(--hound); }
 .news p.dead small { font-weight: 500; color: var(--dim); }
-.news p.wound { color: #e0a070; }
-.news p.join { color: #9fd18a; }
 .news p b { letter-spacing: 0.08em; }
 .lvup { color: #f2d45a; font-weight: 700; }
 .champ { margin: 0; text-align: center; font-family: var(--display); font-size: 28px; letter-spacing: 0.04em; }
