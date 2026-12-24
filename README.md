@@ -4,7 +4,7 @@ A brutal future-sport for the browser, built with Three.js. Two armoured teams o
 
 ## Play
 
-Open `index.html` in a modern browser (Chrome, Firefox, Edge, Safari). There is no build step, and Three.js r160 is bundled in `vendor/`, so it also works offline. Keep `league.js` and the `vendor/` folder next to `index.html`. Only the title fonts come from the web, with system fallbacks.
+Open `index.html` in a modern browser (Chrome, Firefox, Edge, Safari). There is no build step, and Three.js r160 is bundled in `vendor/`, so it also works offline. Keep `league.js`, `gfx.js` and the `vendor/` folder next to `index.html`. Only the title fonts come from the web, with system fallbacks.
 
 You can also serve the folder, for example `npx serve .` or `python3 -m http.server`, and open the printed address.
 
@@ -73,6 +73,15 @@ Every player has an old-school Finnish first name (Jorma, Erkki, Väinö and 53 
 ## Goals and full time
 
 A goal freezes the action for a beat, then cuts to a low camera on the scorer while the furnace erupts behind them, their team piles in and the crowd goes off. The lettering names the scorer and what the goal means (takes the lead, all square, hat-trick, own goal). Full time gets the same treatment for the winners, with fireworks, the score counting up and the star of the match. If your device asks for reduced motion, the camera moves, flashes and shaking are left out.
+
+## Graphics
+
+Everything you see is made in code when the page loads (`gfx.js`): there are no image or model files.
+
+- Bolted steel deck with worn paint and rust, riveted walls with LED boards, stands with a crowd, floodlights and a burning furnace behind each goal. Each goal area is stained in the colour of the team defending it.
+- Players wear rounded armour with shirt numbers, and lean and bob as they run. Metal reflects the hall around it, and blood is glossy and splatters in ragged shapes.
+- Bright things glow, fast balls leave a streak, and steel on steel throws sparks.
+- **GRAPHICS** on the start screen: AUTO starts from a level that suits the device and steps down (sharpness first, then the glow) while frames are slow. HIGH and LOW fix it. The choice is saved in your browser.
 
 ## The league (v0.4)
 
