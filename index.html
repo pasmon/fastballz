@@ -161,7 +161,19 @@ b.pts { color: var(--ember); }
 .lvup { color: #f2d45a; font-weight: 700; }
 .champ { margin: 0; text-align: center; font-family: var(--display); font-size: 28px; letter-spacing: 0.04em; }
 .tn { font-weight: 700; }
-#hubTabs .dbtn { min-width: 92px; }
+#hubTabs .dbtn { padding: 6px 10px; letter-spacing: 0.1em; }
+.nextfx small.rule, .sheet .rule { color: #7fe9ff; letter-spacing: 0.1em; margin-top: 6px; }
+.sheet .rule { margin: 0; font-size: 13px; font-weight: 700; }
+.toast { margin: 0; padding: 6px 10px; border-left: 3px solid #9fd18a; background: rgba(159, 209, 138, 0.1); color: #cfeac4; font-size: 13px; letter-spacing: 0.04em; }
+.acts { display: grid; gap: 8px; padding: 10px; border: 1px solid rgba(255, 122, 26, 0.35); background: rgba(255, 122, 26, 0.06); }
+.acthd { margin: 0; font-weight: 700; letter-spacing: 0.12em; font-size: 13px; }
+.actrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.act { pointer-events: auto; font: 700 12px var(--ui); letter-spacing: 0.1em; padding: 7px 12px; color: #120b06; background: var(--ember); border: 0; cursor: pointer; }
+.act.sell { background: transparent; color: #ff8a7a; box-shadow: inset 0 0 0 1px #ff6a5a; }
+.act:disabled { opacity: 0.35; cursor: not-allowed; }
+.act:focus-visible { outline: 2px solid var(--ash); outline-offset: 2px; }
+b.cr { color: #f2d45a; }
+.news p.tot { margin-top: 4px; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .msg { animation-duration: 2.4s; } }
 </style>
 </head>
@@ -198,6 +210,7 @@ b.pts { color: var(--ember); }
     <h1 class="mid" id="sheetTitle">TEAM SHEET</h1>
     <p class="fixture" id="sheetFx" hidden></p>
     <div class="squads"><div class="squad h" id="sq0"></div><div class="squad a" id="sq1"></div></div>
+    <p class="rule" id="sheetRule" hidden></p>
     <p class="note" id="sheetBench" hidden></p>
     <p class="note">SPD speed · POW throws and hits · TGH damage taken and stamina · ACC aim · AGG how eagerly they dive in. Heavier players hit harder and get thrown less.</p>
     <button id="kickBtn" class="go" type="button">KICK OFF</button>
@@ -211,6 +224,7 @@ b.pts { color: var(--ember); }
     <div class="tabs" id="hubTabs" role="group" aria-label="League screens">
       <button type="button" class="dbtn" data-tab="table">TABLE</button>
       <button type="button" class="dbtn" data-tab="squad">SQUAD</button>
+      <button type="button" class="dbtn" data-tab="market">MARKET</button>
       <button type="button" class="dbtn" data-tab="fallen">THE FALLEN</button>
     </div>
     <div id="hubBody" class="hubbody"></div>
@@ -305,7 +319,20 @@ try { const v = localStorage.getItem('ironball.diff'); if (v && DIFFS[v]) diffKe
 let DIFF = DIFFS[diffKey];
 const game = { paused: false, state: 'menu', stateT: 0, half: 1, time: MATCH_HALF, score: [0, 0], gore: true, shake: 0, hitstop: 0, clock: 0 };
 // League mode (v0.4): the career, this fixture, both benches and what happened to whom
-const league = { on: false, c: null, fx: null, bench: [[], []], stats: {}, played: new Set(), deaths: [], kos: [], limbs: [], report: null };
+// House rule of the arena being played in (league only). The defaults are the normal pit.
+const HOUSE0 = { key: '', padSpeed: 1, bumper: 1, tokenRate: 1, frenzy: false, starMult: 1, warp: 1 };
+const house = { ...HOUSE0 };
+function setHouse(rule) {
+  Object.assign(house, HOUSE0);
+  if (!rule) return;
+  house.key = rule.key;
+  if (rule.key === 'pads') house.padSpeed = 2;
+  if (rule.key === 'bumpers') house.bumper = 1.35;
+  if (rule.key === 'tokens') { house.tokenRate = 2; house.frenzy = true; }
+  if (rule.key === 'stars') house.starMult = 2;
+  if (rule.key === 'warp') house.warp = 1.35;
+}
+const league = { on: false, c: null, fx: null, bench: [[], []], stats: {}, played: new Set(), deaths: [], kos: [], limbs: [], sweeps: 0, report: null, recover: [] };
 
 // ===================================================================
 // Renderer, scene, camera
@@ -711,6 +738,9 @@ function stepBlood(dt) {
 // ===================================================================
 const gibs = [];
 const meatMat = new THREE.MeshStandardMaterial({ color: 0x6a0a08, roughness: 0.35, metalness: 0.1 });
+// chrome limbs (v0.4): bought in the league to replace a torn-off arm or leg
+const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8dde4, roughness: 0.18, metalness: 1.0, emissive: 0x1a2430, emissiveIntensity: 0.6 });
+const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffc84a });
 const boneMat = new THREE.MeshStandardMaterial({ color: 0xd8cbb0, roughness: 0.6 });
 const chunkGeo = new THREE.BoxGeometry(0.16, 0.12, 0.14);
 function freeGib(g) { scene.remove(g.obj); g.obj.traverse(o => { if (o.isMesh && o.material.userData.owned) o.material.dispose(); }); }
@@ -898,8 +928,12 @@ class Player {
     this.m.parts.torso.visible = true;
     this.m.armor.color.copy(this.m.armorBase);
     this.lastHit.by = null; this.lastHit.t = -99;
-    // league players keep their wounds: a lost limb stays lost
-    if (this.who) for (const k of ['armL', 'armR', 'legL', 'legR']) if (!this.who.limbs[k]) { this.limbs[k] = 0; this.m.parts[k].visible = false; this.m.stumps[k].visible = true; }
+    // league players keep their wounds: a lost limb stays lost, unless it was replaced with chrome
+    for (const k of ['armL', 'armR', 'legL', 'legR']) {
+      const chrome = !!(this.who && this.who.chrome && this.who.chrome[k]);
+      this.m.parts[k].traverse(o => { if (!o.isMesh) return; if (!o.userData.orig) o.userData.orig = o.material; o.material = chrome ? chromeMat : o.userData.orig; });
+      if (this.who && !this.who.limbs[k]) { this.limbs[k] = 0; this.m.parts[k].visible = false; this.m.stumps[k].visible = true; }
+    }
   }
   // put a league player into this slot (null = quick-match player)
   setPerson(w) {
@@ -1086,7 +1120,7 @@ function ragCollide(p, i, final, dt) {
     P[k] = b.x + nx * R; P[k + 2] = b.z + nz * R;
     if (vn < 0) {
       // bumpers are sprung: they throw bodies back harder than they arrive
-      const e = -vn / dt > 3 ? 1.8 : 1.2;                        // slow contact (a body wedged against it) gets no spring
+      const e = -vn / dt > 3 ? 1.8 * house.bumper : 1.2;                        // slow contact (a body wedged against it) gets no spring
       Q[k] = P[k] - (vx - e * vn * nx); Q[k + 2] = P[k + 2] - (vz - e * vn * nz);
       if (ragImpact(p, i, -vn / dt, -nx, -nz)) { b.flash = 1; b.color.setHex(0xff2a1a); audio.bong(0.6); }
     }
@@ -1380,6 +1414,23 @@ function severPart(v, key, dx, dz, power) {
   clone.traverse(o => { if (o.isMesh && o.material === v.m.armor) { o.material = v.m.armor.clone(); o.material.userData.owned = true; } });
   holder.add(clone);
   pivot.visible = false;
+  const chrome = !!(v.who && v.who.chrome && v.who.chrome[key]);
+  if (chrome && key in v.limbs) {
+    // a chrome limb rips off in a shower of sparks and bolts; the stump doesn't bleed
+    v.limbs[key] = 0; v.m.stumps[key].visible = true;
+    if (v.state !== 'dead') {
+      v.who.limbs[key] = 0; v.who.chrome[key] = 0;
+      const st = { armL: 'pow', armR: 'pow', legL: 'spd', legR: 'spd' }[key]; v.who.base[st] = Math.max(1, v.who.base[st] - 1);
+      league.limbs.push({ id: v.who.id, team: v.team, key, chrome: true });
+    }
+    spawnGib(holder, new THREE.Vector3(dx * power * rand(0.3, 0.8) + rand(-2, 2), rand(3, 8), dz * power * rand(0.3, 0.8) + rand(-2, 2)), new THREE.Vector3(rand(-14, 14), rand(-14, 14), rand(-14, 14)), 0, 0.12);
+    for (let k = 0; k < 14; k++) {
+      const m = new THREE.Mesh(chunkGeo, Math.random() < 0.6 ? sparkMat : chromeMat); m.scale.setScalar(rand(0.3, 0.8)); m.position.copy(wp);
+      spawnGib(m, new THREE.Vector3(rand(-6, 6) + dx * 4, rand(3, 10), rand(-6, 6) + dz * 4), new THREE.Vector3(rand(-20, 20), rand(-20, 20), rand(-20, 20)), 0, 0.05);
+    }
+    audio.zap(1); audio.thunk();
+    return;
+  }
   if (key in v.limbs) {
     v.limbs[key] = 0; v.m.stumps[key].visible = true; v.bleedT = Math.max(v.bleedT, 5); v.bleedKey = key;
     if (v.who && key !== 'head' && v.who.limbs[key] && v.state !== 'dead') { v.who.limbs[key] = 0; league.limbs.push({ id: v.who.id, team: v.team, key }); }
@@ -1406,8 +1457,9 @@ function applyDamage(v, dmg, dx, dz, byTeam, fling = 1) {
     const opts = Object.keys(LIMB_NAMES).filter(k => v.limbs[k]);
     if (opts.length) {
       const k = opts[Math.floor(Math.random() * opts.length)];
+      const chrome = !!(v.who && v.who.chrome && v.who.chrome[k]);
       severPart(v, k, dx, dz, 7);
-      feed(`${LIMB_NAMES[k]} TORN OFF · ${v.name}`, 'blood');
+      feed(chrome ? `CHROME ${LIMB_NAMES[k]} RIPPED OFF · ${v.name}` : `${LIMB_NAMES[k]} TORN OFF · ${v.name}`, chrome ? '' : 'blood');
       audio.splat(1); audio.roar(0.6); torn = true;
     }
   }
@@ -1431,9 +1483,14 @@ function killBody(v, dx, dz, dmg, byTeam) {
   const lh = v.lastHit, killer = lh.by && lh.by.team !== v.team && game.clock - lh.t < 6 ? lh.by : null;
   // League: most lethal hits only knock a player out cold. They are carried off and live to play again.
   // Bigger hits kill more often, and your own Hounds survive more on the easier settings.
-  const lethal = !v.who || league.report || Math.random() < clamp(0.3 + (dmg > 38 ? 0.25 : 0), 0, 1) * (v.team === 0 ? { easy: 0.6, normal: 0.8, hard: 1 }[diffKey] : 1);
+  // Mercy: a team down to its last few players only loses them to knockouts, and they come round faster
+  const standing = players.filter(q => q.team === v.team && q !== v && !q.gone && q.state !== 'dead').length, mercy = !!v.who && standing < 3;
+  const killChance = clamp(0.3 + (dmg > 38 ? 0.25 : 0), 0, 1) * (v.team === 0 ? { easy: 0.6, normal: 0.8, hard: 1 }[diffKey] : 1);
+  const lethal = !v.who || !!league.report || (!mercy && Math.random() < killChance);
   if (!lethal) {
     league.kos.push({ id: v.who.id, team: v.team });
+    // out cold, not out for good: back on the bench after about 20 seconds of play
+    league.recover.push({ who: v.who, team: v.team, t: game.clock + (mercy ? KO_RECOVER * 0.4 : KO_RECOVER) });
     if (killer && killer.who && league.stats[killer.who.id]) league.stats[killer.who.id].ko++;
     audio.crunch(1); audio.roar(0.8); audio.vox(v, 'ko');
     game.shake = 1.1; game.hitstop = 0.1;
@@ -1789,6 +1846,18 @@ function stepPlayer(p, dt) {
   if (!p.rag.on) bodyMove(p, dt);
   bleed(p, dt);
 }
+const KO_RECOVER = 20;
+// Knocked-out players come round on the bench. If their team is playing a man down, they go straight back on.
+function stepRecover() {
+  if (!league.on || !league.recover.length || game.state !== 'play') return;
+  for (let i = league.recover.length - 1; i >= 0; i--) {
+    const r = league.recover[i]; if (game.clock < r.t) continue;
+    league.recover.splice(i, 1);
+    league.bench[r.team].push(r.who);
+    const empty = players.find(p => p.team === r.team && p.gone);
+    if (empty) { empty.gone = false; subIn(empty); }
+  }
+}
 function subIn(p) {
   if (league.on) {
     // the dead stay dead: the best fit from the bench comes on, or the team plays a man down
@@ -1935,7 +2004,7 @@ function bumperBall() {
     if (vn < 0) { ball.vel.x -= 2 * vn * nx; ball.vel.z -= 2 * vn * nz; }
     const hs = Math.hypot(ball.vel.x, ball.vel.z);
     if (hs < 0.5) { ball.vel.x = nx * 12; ball.vel.z = nz * 12; }
-    else { const k = clamp(hs * 1.25, 12, 30) / hs; ball.vel.x *= k; ball.vel.z *= k; }
+    else { const k = clamp(hs * 1.25 * house.bumper, 12, 30 * house.bumper) / hs; ball.vel.x *= k; ball.vel.z *= k; }
     ball.vel.y = Math.max(ball.vel.y, 2.5);
     if (b.cd <= 0) {
       b.cd = 0.25; b.flash = 1; audio.bong(clamp(hs / 20, 0.4, 1));
@@ -1955,7 +2024,7 @@ function bumperPlayers() {
       const vn = p.vel.x * nx + p.vel.z * nz;
       if (vn < 0) {
         if ((p.state === 'down' || p.state === 'dead' || p.state === 'dive') && -vn > 5) { wallSlam(p, -vn, -nx, -nz); b.flash = 1; b.color.setHex(0xff2a1a); }
-        p.vel.x -= 1.3 * vn * nx; p.vel.z -= 1.3 * vn * nz;
+        const e = 1 + 0.3 * house.bumper * house.bumper; p.vel.x -= e * vn * nx; p.vel.z -= e * vn * nz;
       }
     }
   }
@@ -1983,10 +2052,11 @@ function starHit(s, z, y) {
   for (const st of stars) {
     if (st.side !== s || Math.abs(z - st.z) > 1.5 || st.sweepT > 0 || st.owner === team) continue;
     st.owner = team; st.flash = 1; audio.ding();
-    award(team, 2, 'STAR');
+    award(team, 2 * house.starMult, 'STAR');
     const wall = stars.filter(q => q.side === s);
     if (wall.every(q => q.owner === team)) {
-      award(team, 10, 'STAR SWEEP');
+      award(team, 10 * house.starMult, 'STAR SWEEP');
+      if (house.key === 'stars' && team === 0 && league.on) { league.sweeps++; feed(`+${League.PAY.sweep} CREDITS`, 'hound'); }
       audio.roar(0.9); game.shake = Math.max(game.shake, 0.5);
       for (const q of wall) { q.sweepT = 1.5; q.flash = 1; }
     }
@@ -2009,6 +2079,7 @@ function toyWall(s, p, v) {
   if (Math.abs(p.z) < WARP_HZ - BALL_R && p.y < WARP_H - BALL_R && warp.cd <= 0) {
     p.x = -s * (HW - BALL_R - 0.05);
     warp.flash = 1; warp.cd = 0.3; audio.warp();
+    if (house.warp !== 1) { const sp = Math.hypot(v.x, v.z), k = Math.min(sp * house.warp, 40) / (sp || 1); v.x *= k; v.z *= k; }
     return true;
   }
   if (Math.abs(v.x) > 5) starHit(s, p.z, p.y);
@@ -2053,7 +2124,7 @@ function avoidPads(p, tgt) {
 function padPhase(pad) { const t = pad.t % PAD_CYCLE; return t >= PAD_ON && t < PAD_OFF ? 'on' : t >= PAD_WARN && t < PAD_ON ? 'warn' : 'idle'; }
 function stepPads(dt) {
   for (const pad of pads) {
-    pad.t += dt;
+    pad.t += dt * house.padSpeed;
     const on = padPhase(pad) === 'on';
     if (on && !pad.on) audio.zap(0.7);
     pad.on = on;
@@ -2104,7 +2175,7 @@ function spawnToken() {
     if (Math.hypot(x, z) < 3 || Math.hypot(x - ball.pos.x, z - ball.pos.z) < 3) continue;
     if (bumpers.some(b => Math.hypot(x - b.x, z - b.z) < 2.5)) continue;
     if (pads.some(pd => Math.abs(x) < PAD_HALF + 1 && Math.abs(z - pd.z) < PAD_HALF + 1)) continue;
-    token.type = pick(Object.keys(TOKENS));
+    token.type = house.frenzy && Math.random() < 0.25 ? 'frenzy' : pick(Object.keys(TOKENS));
     token.pos.set(x, 0, z); token.active = true; token.life = 12;
     const col = TOKENS[token.type].color;
     token.mesh.material.emissive.setHex(col); token.glow.material.color.setHex(col); token.ring.material.color.setHex(col);
@@ -2114,7 +2185,7 @@ function spawnToken() {
 }
 function grabToken(p) {
   const T = TOKENS[token.type], team = TEAMS[p.team];
-  token.active = false; token.spawnT = rand(9, 13);
+  token.active = false; token.spawnT = rand(9, 13) / house.tokenRate;
   audio.pickup();
   if (token.type === 'shield') { p.fx.shield = 8; feed(`${p.name} SHIELDED`, team.cls); }
   else if (token.type === 'frenzy') { p.fx.frenzy = 8; feed(`${p.name} FRENZY`, 'blood'); audio.vox(p, 'cry'); }
@@ -2130,7 +2201,7 @@ function grabToken(p) {
 function stepToken(dt) {
   if (!token.active) { token.spawnT -= dt; if (token.spawnT <= 0) spawnToken(); return; }
   token.life -= dt;
-  if (token.life <= 0) { token.active = false; token.spawnT = rand(6, 10); return; }
+  if (token.life <= 0) { token.active = false; token.spawnT = rand(6, 10) / house.tokenRate; return; }
   for (const p of players) {
     if (p.state !== 'run' && p.state !== 'getup') continue;
     if (Math.hypot(p.pos.x - token.pos.x, p.pos.z - token.pos.z) < 0.9) { grabToken(p); return; }
@@ -2146,7 +2217,7 @@ for (const p of players) {
 }
 
 function resetToys(full) {
-  token.active = false; token.spawnT = rand(5, 8);
+  token.active = false; token.spawnT = rand(5, 8) / house.tokenRate;
   for (const pad of pads) pad.on = false;
   if (full) {
     pads.forEach((pad, k) => { pad.t = k * PAD_CYCLE / 2; });
@@ -2254,8 +2325,8 @@ let sheetOpen = false;
 function showSheet() {
   audio.init();
   if (!league.on) {
-    setTeamLook(1, League.TEAM_DEFS[1]); rollSquads();
-    $('sheetTitle').textContent = 'TEAM SHEET'; $('sheetFx').hidden = true; $('sheetBench').hidden = true;
+    setTeamLook(1, League.TEAM_DEFS[1]); rollSquads(); setHouse(null);
+    $('sheetTitle').textContent = 'TEAM SHEET'; $('sheetFx').hidden = true; $('sheetBench').hidden = true; $('sheetRule').hidden = true;
     $('sheetHint').innerHTML = 'Press <b>Enter</b> to kick off · new line-ups every match';
   }
   squadTable(0); squadTable(1); card.p = null;
@@ -2284,14 +2355,17 @@ function openLeague() {
 function backToMenu() {
   league.on = false; game.state = 'menu'; banner(''); hud.menu.hidden = false; $('pauseBtn').hidden = true;
   for (const p of players) { p.who = null; p.gone = false; }
-  setTeamLook(1, League.TEAM_DEFS[1]); menuCareer();
+  setTeamLook(1, League.TEAM_DEFS[1]); setHouse(null); menuCareer();
 }
 // Called from the hub: load both squads into the slots and show the fixture sheet
 function leagueSheet(c) {
   const fx = League.fixture(c); if (!fx) return;
   league.on = true; league.c = c; league.fx = fx;
-  league.stats = {}; league.played = new Set(); league.deaths = []; league.kos = []; league.limbs = []; league.report = null;
+  league.stats = {}; league.played = new Set(); league.deaths = []; league.kos = []; league.limbs = []; league.sweeps = 0; league.report = null; league.recover = [];
   setTeamLook(1, League.TEAM_DEFS[fx.opp]);
+  const hd = League.TEAM_DEFS[fx.home], rule = hd.rule || null; setHouse(rule);
+  const rl = $('sheetRule'); rl.hidden = false;
+  rl.textContent = rule ? `HOUSE RULE, ${hd.short} ARENA · ${rule.name.toUpperCase()}: ${rule.text}` : 'HOME ARENA · THE NORMAL PIT, NO HOUSE RULE';
   const sq = [League.squadFor(c, 0), League.squadFor(c, fx.opp)];
   for (const p of players) { p.setPerson(sq[p.team].starters[p.idx]); p.reset(true); if (p.gone) { p.state = 'dead'; p.stateT = 99; p.sink = 2.5; } }
   league.bench = [sq[0].bench.slice(), sq[1].bench.slice()];
@@ -2309,7 +2383,7 @@ function finishLeagueMatch() {
   for (const p of players) if (p.who && p.state !== 'dead') league.played.add(p.who.id);
   league.report = League.finishMatch(league.c, {
     fixture: league.fx, score: game.score.slice(), stats: league.stats, played: [...league.played],
-    deaths: league.deaths, kos: league.kos, limbs: league.limbs,
+    deaths: league.deaths, kos: league.kos, limbs: league.limbs, sweeps: league.sweeps,
   });
 }
 function showReport() {
@@ -2375,6 +2449,7 @@ function updateFlow(dt) {
 }
 function step(dt) {
   game.clock += dt;
+  stepRecover();
   updateFlow(dt);
   const active = game.state === 'play';
   predictLanding();
@@ -2598,7 +2673,7 @@ renderer.domElement.addEventListener('pointerdown', () => { if (game.state === '
 }
 
 // expose a tiny hook for automated tests
-window.__ironball = { game, players, ball, human, audio, startMatch, step, setPaused, knockDown, kill, showSheet, kickOff, rollSquads, league, openLeague, leagueSheet, showReport, backToMenu, League };
+window.__ironball = { game, players, ball, human, audio, startMatch, step, setPaused, knockDown, kill, showSheet, kickOff, rollSquads, league, openLeague, leagueSheet, showReport, backToMenu, League, house };
 })();
 </script>
 </body>
