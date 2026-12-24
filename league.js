@@ -587,6 +587,7 @@ function showReport(c, rep) {
   $('hubView').hidden = true; const v = $('reportView'); v.hidden = false;
   const body = $('repBody'); body.textContent = '';
   $('repTitle').textContent = rep.result === 'WIN' ? 'VICTORY' : rep.result === 'LOSS' ? 'DEFEAT' : 'DRAW';
+  $('repTitle').className = 'mid ' + (rep.result === 'WIN' ? 'win' : rep.result === 'LOSS' ? 'loss' : '');
   const sc = el('p', 'fixture'); sc.append(teamSpan(0), ` ${rep.score[0]} · ${rep.score[1]} `, teamSpan(rep.opp));
   sc.appendChild(el('small', null, `SEASON ${rep.season} · ROUND ${rep.round} OF ${ROUNDS} · ${rep.homeGame ? 'HOME' : 'AWAY'}`));
   body.appendChild(sc);
