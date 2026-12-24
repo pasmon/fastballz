@@ -70,6 +70,10 @@ Every player has an old-school Finnish first name (Jorma, Erkki, Väinö and 53 
 - Stamina: running flat out and diving drain it, easing off refills it, half time tops it up. Below about a third, a player runs and dives slower and goes down harder and for longer. It shows as the yellow bar under each health bar.
 - Difficulty now lowers the Wardens' stats (most of all their speed) as well as dimming their AI.
 
+## Goals and full time
+
+A goal freezes the action for a beat, then cuts to a low camera on the scorer while the furnace erupts behind them, their team piles in and the crowd goes off. The lettering names the scorer and what the goal means (takes the lead, all square, hat-trick, own goal). Full time gets the same treatment for the winners, with fireworks, the score counting up and the star of the match. If your device asks for reduced motion, the camera moves, flashes and shaking are left out.
+
 ## The league (v0.4)
 
 LEAGUE on the start screen starts a career, or continues the one saved in your browser. QUICK MATCH is the old one-off game with fresh random line-ups.

@@ -175,6 +175,38 @@ b.pts { color: var(--ember); }
 b.cr { color: #f2d45a; }
 .news p.tot { margin-top: 4px; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .msg { animation-duration: 2.4s; } }
+/* goal and full-time celebrations */
+#celeb { position: absolute; inset: 0; overflow: hidden; --tc: var(--ember); --n: 4; text-align: center; }
+#celeb p { margin: 0; }
+.cflash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, #fff, var(--tc) 55%); opacity: 0; animation: cflash 0.75s ease-out both; }
+.cstack { position: absolute; top: calc(env(safe-area-inset-top, 0px) + max(76px, 11vh)); left: 0; right: 0; display: grid; justify-items: center; gap: min(10px, 1.1vh); }
+.ckick { font-weight: 700; font-size: clamp(13px, 2.2vw, 20px); letter-spacing: 0.4em; text-indent: 0.4em; color: var(--ash); text-shadow: 0 2px 0 #000, 0 0 10px #000; animation: crise 0.3s 0.05s ease-out both; }
+.cslab { position: relative; width: 100%; padding: 0.02em 0; transform: rotate(-2.5deg); font-size: min(calc(118vw / var(--n)), 18vh, 210px); }
+.cslab::before, .cslab::after { content: ''; position: absolute; left: -5%; right: -5%; transform-origin: left; animation: cswipe 0.28s cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+.cslab::before { inset-block: 0.12em; background: var(--tc); border-block: 0.035em solid #0b0907; box-shadow: 0 0 60px var(--tc); }
+.cslab::after { height: 0.05em; bottom: 0.02em; background: var(--ash); transform-origin: right; animation-delay: 0.12s; }
+.cword { position: relative; z-index: 1; font-family: var(--display); line-height: 1; letter-spacing: 0.03em; color: #fff6ea; text-shadow: 0.02em 0.02em 0 #0b0907, 0.045em 0.055em 0 #0b0907, 0.07em 0.09em 0 rgba(11, 9, 7, 0.55); white-space: nowrap; }
+.cword span { display: inline-block; animation: cslam 0.34s cubic-bezier(0.2, 1.3, 0.4, 1) both; animation-delay: calc(0.08s + var(--i) * 0.07s); }
+.cwho { font-family: var(--display); font-size: clamp(24px, min(6vw, 6.5vh), 60px); line-height: 1; color: var(--ash); text-shadow: 0 3px 0 #000, 0 0 18px #000; padding-inline: 12px; animation: crise 0.32s 0.62s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.cwho b { font-weight: 400; color: #ffd23a; }
+.cline { font-weight: 700; font-size: clamp(12px, min(2.3vw, 2.6vh), 21px); letter-spacing: 0.18em; color: var(--ash); background: var(--soot); padding: 5px 14px; border-left: 5px solid var(--tc); max-width: 88vw; animation: crise 0.32s 0.85s ease-out both; }
+.chint { font-size: 13px; font-weight: 700; letter-spacing: 0.16em; color: #ffd23a; text-shadow: 0 2px 0 #000, 0 0 8px #000; padding-inline: 12px; animation: crise 0.4s 2s ease-out both; }
+.pts.bump { animation: cbump 0.7s 0.1s cubic-bezier(0.2, 1.3, 0.4, 1); }
+#feed, #chargewrap, #keys, #touch { transition: opacity 0.2s; }
+body.cel #feed, body.cel #chargewrap, body.cel #keys, body.cel #touch { opacity: 0 !important; }
+body.paused #hud * { animation-play-state: paused !important; }
+#repTitle.win, #repTitle.loss { animation: cslam 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+#repTitle.win { color: #ffd23a; }
+#repTitle.loss { color: #9a2018; text-shadow: 0 5px 0 #000; }
+@keyframes cflash { 0% { opacity: 0; } 12% { opacity: 0.8; } 100% { opacity: 0; } }
+@keyframes cswipe { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes cslam { 0% { transform: scale(3.4) rotate(9deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes crise { from { transform: translateY(22px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes cbump { 0% { transform: scale(1); } 30% { transform: scale(2.1); color: #fff; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .cflash { display: none; }
+  .cslab, .cslab::before, .cslab::after, .cword span, .ckick, .cwho, .cline, .chint, .pts.bump, #repTitle.win, #repTitle.loss { animation: none; }
+}
 </style>
 </head>
 <body>
@@ -187,6 +219,7 @@ b.cr { color: #f2d45a; }
   </div>
   <div id="feed"></div>
   <div id="banner"></div>
+  <div id="celeb" role="status"></div>
   <div id="chargewrap"><div id="charge"></div></div>
   <div id="card" hidden><div class="who" id="cardWho"></div><div class="st" id="cardSt"></div><div class="sta" id="cardSta"><i></i></div></div>
   <div id="keys">WASD / arrows move · Space pass or tackle · hold J throw · Shift switch · P pause · G gore · M sound</div>
@@ -366,10 +399,12 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 40, bottom: -40, near: 5, far: 100 });
 sun.shadow.bias = -0.0005;
 scene.add(sun);
+const furnaces = [];               // one per goal: { s, light, mat, flare }, flare 1 = erupting
 for (const s of [1, -1]) {
   const l = new THREE.PointLight(0xff6a1a, 160, 26, 2);
   l.position.set(0, 2.5, s * (HL + 1.5));
   scene.add(l);
+  furnaces.push({ s, light: l, mat: null, flare: 0 });
 }
 
 // ===================================================================
@@ -436,9 +471,10 @@ for (const s of [1, -1]) {
   box(GOAL_HW * 2 + 0.6, 0.3, 0.3, darkMetal, 0, GOAL_H + 0.15, s * (HL + 0.15));
   // furnace mouth at the back of each goal
   const furnace = box(GOAL_HW * 2, GOAL_H, 0.2, new THREE.MeshStandardMaterial({ color: 0x1a0700, emissive: 0xff3c00, emissiveIntensity: 1.3 }), 0, GOAL_H / 2, s * (HL + GOAL_D), false);
-  furnace.userData.furnace = true;
+  furnaces.find(f => f.s === s).mat = furnace.material;
 }
 // crowd: warm specks on tiers around the pit
+const crowd = { geo: null, basePos: null, baseCol: null, excite: 0, moving: false, color: new THREE.Color() };
 {
   const N = 3600, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) {
@@ -453,6 +489,7 @@ for (const s of [1, -1]) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  crowd.geo = geo; crowd.basePos = pos.slice(); crowd.baseCol = col.slice();
   scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.45, vertexColors: true })));
 }
 
@@ -496,9 +533,19 @@ const audio = {
   bounce(i = 1) { this.tone('triangle', 420, 160, 0.08, 0.25 * clamp(i, 0.1, 1)); },
   thunk() { this.tone('sine', 190, 90, 0.1, 0.45); },
   whoosh() { this.nz('highpass', 900, 0.7, 0.22, 0.3); },
-  roar(a = 1) {
+  roar(a = 1, hold = 0.9) {
     if (!this.ctx) return; const t = this.ctx.currentTime, g = this.crowd.gain;
-    g.cancelScheduledValues(t); g.setTargetAtTime(0.07 + 0.45 * a, t, 0.12); g.setTargetAtTime(0.07, t + 0.9, 0.9);
+    g.cancelScheduledValues(t); g.setTargetAtTime(0.07 + 0.45 * a, t, 0.12); g.setTargetAtTime(0.07, t + hold, 0.9);
+  },
+  // goal horn: a stack of detuned saws, bright for your goals, low and sour for theirs
+  horn(good, delay = 0, dur = 1.3) {
+    for (const f of good ? [110, 138.6, 164.8, 220] : [73.4, 77.8, 110]) for (const d of [1, 1.007]) this.tone('sawtooth', f * d, f * d * (good ? 1 : 0.94), dur, 0.1, delay);
+  },
+  stomps(n, every, delay = 0) { for (let k = 0; k < n; k++) { this.tone('sine', 95, 40, 0.2, 0.55, delay + k * every); this.nz('lowpass', 260, 1, 0.14, 0.35, delay + k * every); } },
+  boom(i = 1) { this.tone('sine', 85, 26, 0.7, 0.9 * i); this.nz('lowpass', 420, 0.8, 0.7, 0.8 * i); this.nz('highpass', 3500, 0.7, 0.5, 0.12 * i, 0.08); },
+  fanfare(good) {
+    const notes = good ? [[220, 0], [220, 0.16], [220, 0.32], [293.7, 0.48], [277.2, 0.8], [293.7, 0.96], [369.9, 1.12]] : [[196, 0], [185, 0.45], [174.6, 0.9], [130.8, 1.35]];
+    notes.forEach(([f, t], i) => { const d = i === notes.length - 1 ? 1.6 : good ? 0.3 : 0.55; for (const m of [0.5, 1, 1.006, 1.5]) this.tone('sawtooth', f * m, f * m, d, 0.085, 0.35 + t); });
   },
   toggle() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : 0.55; },
 };
@@ -1479,8 +1526,8 @@ function killBody(v, dx, dz, dmg, byTeam) {
   v.state = 'dead'; v.stateT = 0; v.fallDir = -1; v.health = 0; v.bleedT = 6;
   v.yaw = Math.atan2(-dx, -dz); v.vel.set(dx * 7, 0, dz * 7);
   const scorer = byTeam === v.team || byTeam < 0 ? 1 - v.team : byTeam;
-  if (game.state === 'play') game.score[scorer] += 10;
   const lh = v.lastHit, killer = lh.by && lh.by.team !== v.team && game.clock - lh.t < 6 ? lh.by : null;
+  if (game.state === 'play') { game.score[scorer] += 10; if (killer) tally(killer).k++; }
   // League: most lethal hits only knock a player out cold. They are carried off and live to play again.
   // Bigger hits kill more often, and your own Hounds survive more on the easier settings.
   // Mercy: a team down to its last few players only loses them to knockouts, and they come round faster
@@ -2290,9 +2337,253 @@ function toysRender(dt) {
 }
 
 // ===================================================================
+// Celebrations: the goal and full-time shows (big letters, furnace eruption, fireworks,
+// a low camera on the hero, cheering winners and slumped losers)
+// ===================================================================
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+const celeb = {
+  on: false, kind: '', team: -1, hero: null, t: 0, rt: 0, nextBurst: 0, bursts: 0,
+  focus: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), cam: new THREE.Vector3(), el: $('celeb'), score: null,
+};
+// goals and kills per player this match, by name: a slot can change hands when a substitute comes on
+const matchTally = new Map();
+function tally(p) {
+  const key = `${p.team}|${p.name}`;
+  if (!matchTally.has(key)) matchTally.set(key, { name: p.name, team: p.team, g: 0, k: 0 });
+  return matchTally.get(key);
+}
+
+// --- Sparks: glowing particles for eruptions and fireworks
+const MAXS = 1800;
+const sparks = { pos: new Float32Array(MAXS * 3).fill(-50), vel: new Float32Array(MAXS * 3), col: new Float32Array(MAXS * 3), base: new Float32Array(MAXS * 3), life: new Float32Array(MAXS), max: new Float32Array(MAXS), next: 0, live: 0 };
+const sparkGeo = new THREE.BufferGeometry();
+sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparks.pos, 3).setUsage(THREE.DynamicDrawUsage));
+sparkGeo.setAttribute('color', new THREE.BufferAttribute(sparks.col, 3).setUsage(THREE.DynamicDrawUsage));
+const sparkPts = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.38, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+sparkPts.frustumCulled = false; sparkPts.visible = false; scene.add(sparkPts);
+const spCol = new THREE.Color(), HOT = new THREE.Color(0xffa030);
+function emitSpark(x, y, z, vx, vy, vz, color, life) {
+  const i = sparks.next, j = i * 3; sparks.next = (i + 1) % MAXS;
+  sparks.pos[j] = x; sparks.pos[j + 1] = y; sparks.pos[j + 2] = z;
+  sparks.vel[j] = vx; sparks.vel[j + 1] = vy; sparks.vel[j + 2] = vz;
+  sparks.base[j] = color.r * 2; sparks.base[j + 1] = color.g * 2; sparks.base[j + 2] = color.b * 2;
+  sparks.life[i] = sparks.max[i] = life; sparks.live = 1;
+}
+function stepSparks(dt) {
+  if (!sparks.live) return;
+  const { pos: P, vel: V, col: C, base: B, life: L, max: M } = sparks, drag = Math.exp(-1.1 * dt);
+  let live = 0;
+  for (let i = 0; i < MAXS; i++) {
+    if (L[i] <= 0) continue;
+    const j = i * 3; L[i] -= dt;
+    if (L[i] <= 0) { P[j + 1] = -50; continue; }
+    live++;
+    V[j] *= drag; V[j + 1] = V[j + 1] * drag - 7 * dt; V[j + 2] *= drag;
+    P[j] += V[j] * dt; P[j + 1] += V[j + 1] * dt; P[j + 2] += V[j + 2] * dt;
+    if (P[j + 1] < 0.05) { P[j + 1] = 0.05; V[j + 1] *= -0.4; }
+    const k = L[i] / M[i]; C[j] = B[j] * k; C[j + 1] = B[j + 1] * k; C[j + 2] = B[j + 2] * k;
+  }
+  sparks.live = live;
+}
+function firework(x, y, z, color, n = 170) {
+  for (let k = 0; k < n; k++) {
+    const u = rand(-1, 1), a = rand(0, 6.283), r = Math.sqrt(1 - u * u), v = rand(6, 9);
+    emitSpark(x, y, z, Math.cos(a) * r * v, u * v + 2, Math.sin(a) * r * v, Math.random() < 0.3 ? HOT : color, rand(0.8, 1.7));
+  }
+}
+// the furnace behind the goal spits fire (and, with gore on, whatever was in there)
+function eruptGoal(s, n) {
+  const fc = furnaces.find(f => f.s === s); fc.flare = 1;
+  spCol.setHex(TEAMS[celeb.team].color);
+  for (let k = 0; k < n; k++) emitSpark(rand(-GOAL_HW, GOAL_HW) * 0.9, rand(0.3, GOAL_H), s * (HL + 0.3), rand(-5, 5), rand(3, 13), -s * rand(2, 16), Math.random() < 0.55 ? HOT : spCol, rand(0.7, 1.8));
+}
+const shock = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+shock.position.y = 0.05; shock.visible = false; scene.add(shock);
+
+const celebLight = new THREE.PointLight(0xffe2c0, 0, 14, 1.6); scene.add(celebLight);   // follow spot on the hero
+
+// --- The lettering. lines: { kick, word, who: [text, gold text], line, hint }
+function celebText(css, t) {
+  const el = celeb.el; el.textContent = ''; celeb.score = null;
+  el.style.setProperty('--tc', css); el.style.setProperty('--n', Math.max(4, t.word.length));
+  const add = (parent, tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; parent.appendChild(e); return e; };
+  add(el, 'div', 'cflash');
+  const st = add(el, 'div', 'cstack');
+  if (t.kick) add(st, 'p', 'ckick', t.kick);
+  const slab = add(st, 'div', 'cslab'), w = add(slab, 'p', 'cword'); w.setAttribute('aria-label', t.word);
+  [...t.word].forEach((ch, i) => { const c = add(w, 'span', '', ch); c.style.setProperty('--i', i); c.setAttribute('aria-hidden', 'true'); });
+  if (t.who) { const p = add(st, 'p', 'cwho', t.who[0]); if (t.who[1]) add(p, 'b', '', ' ' + t.who[1]); }
+  if (t.score) { const p = add(st, 'p', 'cwho'); celeb.score = { el: p, to: t.score }; }
+  if (t.line) add(st, 'p', 'cline', t.line);
+  if (t.hint) add(st, 'p', 'chint', t.hint);
+  document.body.classList.add('cel');
+}
+function startCeleb(kind, team, hero) {
+  Object.assign(celeb, { on: true, kind, team, hero, t: 0, rt: 0, nextBurst: 0.5, bursts: 0 });
+  crowd.color.setHex(team >= 0 ? TEAMS[team].color : 0xffa030); crowd.excite = 1;
+}
+function endCeleb() {
+  celeb.on = false; celeb.hero = null; celeb.score = null; celeb.el.textContent = '';
+  document.body.classList.remove('cel');
+}
+// the player the camera goes to: the one asked for if still standing, else the teammate nearest the spot
+function pickHero(team, want, x, z) {
+  if (want && want.team === team && want.state !== 'dead' && !want.gone) return want;
+  let best = null, bd = 1e9;
+  for (const p of players) {
+    if (p.team !== team || p.state === 'dead' || p.gone) continue;
+    const d = Math.hypot(p.pos.x - x, p.pos.z - z) + (p.keeper ? 30 : 0); if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+function celebrateGoal(team, sc) {
+  const s = team === 0 ? -1 : 1, [me, them] = [game.score[team], game.score[1 - team]], T = TEAMS[team];
+  const own = !!sc && sc.team !== team, n = sc && !own ? ++tally(sc).g : 0, mine = team === 0;
+  startCeleb('goal', team, pickHero(team, sc, 0, s * HL));
+  const h = celeb.hero ? celeb.hero.pos : tmpV.set(0, 0, s * (HL - 8));
+  celeb.focus.set(h.x, 0, h.z);
+  celeb.dir.set(h.x, 0, h.z - s * (HL + 1)).normalize();
+  const was = me - 10;
+  const line = own ? `A GIFT FOR THE ${T.short}`
+    : sc && sc.state === 'dead' ? 'SCORED BY A DEAD MAN'
+    : n === 3 ? 'HAT-TRICK' : n > 3 ? `${n} GOALS AND STILL HUNGRY`
+    : me === them ? 'ALL SQUARE' : me < them ? `${T.short} CLAW IT BACK`
+    : was <= them ? `${T.short} TAKE THE LEAD` : `${T.short} PULL AWAY`;
+  celebText(T.css, { kick: T.name, word: own ? 'OWN GOAL' : 'GOAL', who: sc ? [sc.name.toUpperCase(), '+10'] : [T.short, '+10'], line });
+  const pts = team === 0 ? hud.s0 : hud.s1; pts.classList.remove('bump'); void pts.offsetWidth; pts.classList.add('bump');
+  eruptGoal(s, 420);
+  if (game.gore) emitBlood(0, 1.4, s * (HL - 0.3), 0, -s, 160, 9, 4);
+  shock.material.color.setHex(T.color); shock.position.z = s * HL; shock.visible = true;
+  game.hitstop = 0.4; game.shake = calm.matches ? 0 : 1.6;
+  audio.boom(1); audio.whistle(1); audio.horn(mine, 0.15); audio.roar(mine ? 1.8 : 1.1, 2.4); audio.stomps(6, 0.36, 1.2);
+  if (celeb.hero) audio.vox(celeb.hero, 'cry');
+}
+function celebrateFull() {
+  const [a, b] = game.score, win = a > b ? 0 : a < b ? 1 : -1, hint = league.on ? 'TAP OR ENTER FOR THE MATCH REPORT' : 'TAP OR ENTER FOR A REMATCH';
+  let star = null;
+  for (const t of matchTally.values()) if (t.team === win && t.g + t.k > 0 && (!star || t.g + t.k > star.g + star.k || (t.g + t.k === star.g + star.k && t.g > star.g))) star = t;
+  startCeleb('full', win, win < 0 ? null : pickHero(win, star && players.find(p => p.team === win && p.name === star.name), 0, 0));
+  const h = celeb.hero ? celeb.hero.pos : tmpV.set(0, 0, 0);
+  celeb.focus.set(clamp(h.x, -8, 8), 0, clamp(h.z, -18, 18)); celeb.dir.set(0, 0, 1);
+  const many = (n, w) => `${n} ${w}${n > 1 ? 'S' : ''}`;
+  const line = win < 0 ? 'NOBODY GOES HOME HAPPY'
+    : star ? `STAR OF THE MATCH: ${star.name.toUpperCase()} · ${[star.g && many(star.g, 'GOAL'), star.k && many(star.k, 'TAKEDOWN')].filter(Boolean).join(', ')}`
+    : `${TEAMS[win].short} BY ${Math.abs(a - b)}`;
+  celebText(win < 0 ? '#ff7a1a' : TEAMS[win].css, { kick: win < 0 ? 'FULL TIME' : `FULL TIME · ${TEAMS[win].short} WIN`, word: win === 0 ? 'VICTORY' : win === 1 ? 'DEFEAT' : 'DRAW', score: [a, b], line, hint });
+  game.hitstop = 0.4; game.shake = calm.matches || win < 0 ? 0 : 1.4;
+  audio.whistle(3); audio.roar(win === 0 ? 2 : win === 1 ? 1.2 : 0.8, win < 0 ? 1.5 : 5);
+  if (win >= 0) { audio.boom(1); audio.fanfare(win === 0); audio.stomps(10, 0.36, 2.6); if (celeb.hero) audio.vox(celeb.hero, 'cry'); }
+}
+// match clock side: fireworks and the eruption's second breath
+function stepCeleb(dt) {
+  stepSparks(dt);
+  if (!celeb.on) return;
+  celeb.t += dt;
+  if (celeb.team < 0 || celeb.t < celeb.nextBurst) return;
+  if (celeb.kind === 'goal') {
+    if (celeb.bursts++ < 3) { eruptGoal(celeb.team === 0 ? -1 : 1, 110); celeb.nextBurst += 0.55; } else celeb.nextBurst = 1e9;
+    return;
+  }
+  // full time: shells go up behind the winners for a while, then the show dies down
+  celeb.bursts++; celeb.nextBurst += celeb.t < 9 ? rand(0.3, 0.6) : rand(1.4, 2.4);
+  const f = celeb.focus, back = rand(6, 12), side = rand(-10, 10), d = celeb.dir;
+  spCol.setHex(TEAMS[celeb.team].color);
+  firework(f.x - d.x * back + d.z * side, rand(3, 7.5), f.z - d.z * back - d.x * side, spCol);
+  if (celeb.bursts % 4 === 1) for (const s of [1, -1]) eruptGoal(s, 40);
+  audio.boom(celeb.t < 9 ? 0.35 : 0.15);
+}
+// what a standing player does while the show is on
+function celebMove(p, dt) {
+  const h = celeb.hero;
+  if (!celeb.on || celeb.team < 0 || !h) return steer(p, 0, 0, 1, dt);
+  const d = celeb.dir, fx = celeb.focus.x, fz = celeb.focus.z;
+  if (p.team === celeb.team) {
+    if (p === h) { if (celeb.kind === 'full') arrive(p, fx, fz, dt, 0.7); else steer(p, 0, 0, 1, dt); }
+    else {
+      // mates pile in behind the hero, clear of the camera
+      const mates = players.filter(q => q.team === p.team && q !== h), i = mates.indexOf(p), side = (i % 2 ? 1 : -1) * (i < 2 ? 1.25 : 2.5), back = i < 2 ? 1.1 : 1.7;
+      arrive(p, clamp(fx - d.x * back + d.z * side, -HW + 1, HW - 1), clamp(fz - d.z * back - d.x * side, -HL + 0.8, HL - 0.8), dt);
+    }
+    if (Math.hypot(p.vel.x, p.vel.z) < 1.5) {
+      let a = Math.atan2(celeb.cam.x - p.pos.x, celeb.cam.z - p.pos.z) - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a));
+      p.yaw += clamp(a, -9 * dt, 9 * dt);
+    }
+    return;
+  }
+  // losers trudge out of the picture
+  const dx = p.pos.x - fx, dz = p.pos.z - fz, l = Math.hypot(dx, dz) || 1;
+  if (l < 6) steer(p, dx / l, dz / l, 0.35, dt); else steer(p, 0, 0, 1, dt);
+}
+// pose on top of the normal run animation
+function celebPose(p) {
+  if (!celeb.on || celeb.team < 0 || !p.up) return;
+  const m = p.m, P = m.parts;
+  if (p.team !== celeb.team) { m.body.rotation.x = 0.38; P.armL.rotation.x = P.armR.rotation.x = -0.45; return; }
+  const t = celeb.t * (p === celeb.hero ? 8 : 7) + p.idx * 1.3, still = Math.hypot(p.vel.x, p.vel.z) < 1.5;
+  P.armL.rotation.x = -2.8 + Math.sin(t * 1.7) * 0.35; P.armR.rotation.x = -2.8 - Math.sin(t * 1.7) * 0.35;
+  P.armL.rotation.z = -0.25; P.armR.rotation.z = 0.25;
+  if (still) {
+    const j = Math.abs(Math.sin(t)); m.root.position.y += j * (p === celeb.hero ? 0.5 : 0.3);
+    P.legL.rotation.x = j * 0.5; P.legR.rotation.x = -j * 0.35;
+  }
+}
+// low hero camera. Returns false while the normal camera should stay (the freeze-frame, draws, reduced motion)
+function celebCamera(dt) {
+  if (!celeb.on) return false;
+  celeb.rt += dt;
+  const h = celeb.hero;
+  if (!h || celeb.team < 0 || calm.matches || celeb.rt < 0.42) { celeb.cam.copy(camera.position); return false; }
+  const full = celeb.kind === 'full', t = celeb.rt - 0.42, f = celeb.focus;
+  if (!full && h.state !== 'dead') { const k = 1 - Math.exp(-6 * dt); f.x += (h.pos.x - f.x) * k; f.z += (h.pos.z - f.z) * k; }
+  const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), narrow = tanH * camera.aspect;
+  const dist = clamp((full ? 5 : 3.6) / narrow, full ? 11 : 9, full ? 15 : 13) * (1 + 0.3 * Math.exp(-2.5 * t));
+  const a = full ? Math.sin(t * 0.3) * 0.7 : 0.45 - t * 0.14, c = Math.cos(a), s = Math.sin(a), d = celeb.dir;
+  const sh = game.shake * 0.12;
+  celeb.cam.set(clamp(f.x + (d.x * c + d.z * s) * dist, -HW + 0.8, HW - 0.8), dist * 0.24 + 0.7, clamp(f.z + (d.z * c - d.x * s) * dist, -HL + 0.8, HL - 0.8));
+  camera.position.set(celeb.cam.x + rand(-sh, sh), celeb.cam.y + rand(-sh, sh), celeb.cam.z);
+  // aim above the players so they stand in the lower part of the frame, under the lettering
+  camera.lookAt(f.x, camera.aspect > 1 ? dist * 0.33 : 1.1 + dist * 0.2, f.z);
+  celebLight.position.set(f.x + d.x * 3, 4.5, f.z + d.z * 3); celebLight.intensity = 90;
+  return true;
+}
+function celebRender(dt) {
+  if (!celeb.on) celebLight.intensity = 0;
+  // nobody gets to run past right in front of the lens
+  else if (celeb.team >= 0 && !calm.matches && celeb.rt >= 0.42) for (const p of players) if (p !== celeb.hero && Math.hypot(p.pos.x - camera.position.x, p.pos.z - camera.position.z) < camera.position.distanceTo(celeb.focus) * 0.55) p.m.root.visible = false;
+  for (const fc of furnaces) {
+    fc.flare = Math.max(0, fc.flare - dt * 0.9);
+    fc.light.intensity = 160 + 700 * fc.flare; fc.mat.emissiveIntensity = 1.3 + 5 * fc.flare;
+  }
+  if (shock.visible) {
+    const k = celeb.rt / 0.9; shock.scale.setScalar(1 + k * 16); shock.material.opacity = Math.max(0, 0.9 * (1 - k));
+    if (k >= 1 || !celeb.on) shock.visible = false;
+  }
+  sparkPts.visible = sparks.live > 0;
+  if (sparks.live) sparkGeo.attributes.position.needsUpdate = sparkGeo.attributes.color.needsUpdate = true;
+  if (celeb.score) {
+    const { el, to } = celeb.score, k = calm.matches ? 1 : clamp((celeb.rt - 0.7) / 0.9, 0, 1), text = `${Math.round(to[0] * k)} · ${Math.round(to[1] * k)}`;
+    if (el.textContent !== text) el.textContent = text;
+  }
+  // the crowd jumps, glows in the winners' colour and fires off camera flashes
+  crowd.excite = celeb.on && celeb.team >= 0 ? 1 : Math.max(0, crowd.excite - dt);
+  if (!crowd.excite && !crowd.moving) return;
+  crowd.moving = crowd.excite > 0;
+  const P = crowd.geo.attributes.position, C = crowd.geo.attributes.color, e = crowd.excite, now = calm.matches ? 0 : celeb.rt;
+  for (let j = 0, i = 0; j < P.array.length; j += 3, i++) {
+    P.array[j + 1] = crowd.basePos[j + 1] + Math.abs(Math.sin(now * 7 + i * 1.7)) * 0.7 * e * (calm.matches ? 0 : 1);
+    C.array[j] = crowd.baseCol[j] * (1 + e) + crowd.color.r * 0.35 * e;
+    C.array[j + 1] = crowd.baseCol[j + 1] * (1 + e) + crowd.color.g * 0.35 * e;
+    C.array[j + 2] = crowd.baseCol[j + 2] * (1 + e) + crowd.color.b * 0.35 * e;
+  }
+  if (celeb.on && !calm.matches && dt > 0) for (let k = 0; k < 14; k++) { const j = Math.floor(Math.random() * P.count) * 3; C.array[j] = C.array[j + 1] = C.array[j + 2] = 4; }
+  P.needsUpdate = C.needsUpdate = true;
+}
+
+// ===================================================================
 // Match flow
 // ===================================================================
 function setupKickoff() {
+  endCeleb();
   for (const p of players) if (p.state !== 'dead') { p.reset(false); p.sta = Math.min(1, p.sta + (game.half === 2 && game.time === MATCH_HALF ? 1 : 0.25)); }
   ball.owner = null; ball.pos.set(0, BALL_R, 0); ball.vel.set(0, 0, 0); ball.lastTeam = -1; ball.ignore.clear(); ball.lastThrower = null;
   game.state = 'kickoff'; game.stateT = 1.3; banner('');
@@ -2323,7 +2614,7 @@ function squadTable(team) {
 }
 let sheetOpen = false;
 function showSheet() {
-  audio.init();
+  audio.init(); endCeleb();
   if (!league.on) {
     setTeamLook(1, League.TEAM_DEFS[1]); rollSquads(); setHouse(null);
     $('sheetTitle').textContent = 'TEAM SHEET'; $('sheetFx').hidden = true; $('sheetBench').hidden = true; $('sheetRule').hidden = true;
@@ -2353,7 +2644,7 @@ function openLeague() {
   League.ui.showHub(league.c, 'table');
 }
 function backToMenu() {
-  league.on = false; game.state = 'menu'; banner(''); hud.menu.hidden = false; $('pauseBtn').hidden = true;
+  league.on = false; game.state = 'menu'; banner(''); endCeleb(); hud.menu.hidden = false; $('pauseBtn').hidden = true;
   for (const p of players) { p.who = null; p.gone = false; }
   setTeamLook(1, League.TEAM_DEFS[1]); setHouse(null); menuCareer();
 }
@@ -2388,12 +2679,12 @@ function finishLeagueMatch() {
 }
 function showReport() {
   if (!league.report) return;
-  $('pauseBtn').hidden = true; banner('');
+  $('pauseBtn').hidden = true; endCeleb();
   League.ui.showReport(league.c, league.report);
 }
 const card = { el: $('card'), who: $('cardWho'), st: $('cardSt'), sta: $('cardSta'), p: null, tired: null };
 function updateCard() {
-  const p = human.p, show = !!p && !human.auto && game.state !== 'menu' && game.state !== 'full';
+  const p = human.p, show = !!p && !human.auto && game.state !== 'menu' && game.state !== 'full' && !celeb.on;
   card.el.hidden = !show; if (!show) return;
   if (card.p !== p) {
     card.p = p; card.who.textContent = p.name.toUpperCase();
@@ -2405,7 +2696,7 @@ function updateCard() {
   const tired = p.sta < 0.35; if (tired !== card.tired) { card.tired = tired; card.sta.classList.toggle('tired', tired); }
 }
 function startMatch() {
-  audio.init(); game.clock = 0;
+  audio.init(); game.clock = 0; matchTally.clear();
   game.score = [0, 0]; game.half = 1; game.time = MATCH_HALF;
   clearDecals(); clearGibs();
   for (let i = 0; i < MAXP; i++) { bp.life[i] = 0; bp.pos[i * 3 + 1] = -50; }
@@ -2417,9 +2708,8 @@ function startMatch() {
 function scoreGoal(team) {
   game.score[team] += 10;
   const sc = ball.lastThrower; if (sc && sc.team === team && sc.who && league.stats[sc.who.id]) league.stats[sc.who.id].g++;
-  game.state = 'goal'; game.stateT = 2.8;
-  banner('GOAL', `${TEAMS[team].name} +10`);
-  audio.roar(1.2); audio.whistle(1); game.shake = 0.8;
+  game.state = 'goal'; game.stateT = 3.4;
+  celebrateGoal(team, sc);
 }
 function updateFlow(dt) {
   if (game.state === 'kickoff') {
@@ -2432,12 +2722,11 @@ function updateFlow(dt) {
   } else if (game.state === 'play') {
     game.time -= dt;
     if (game.time <= 0) {
-      game.time = 0; audio.whistle(3); audio.roar(0.8);
-      if (game.half === 1) { game.state = 'half'; game.stateT = 3.5; banner('HALF TIME', `${TEAMS[0].short} ${game.score[0]} · ${game.score[1]} ${TEAMS[1].short}`); }
+      game.time = 0;
+      if (game.half === 1) { audio.whistle(3); audio.roar(0.8); game.state = 'half'; game.stateT = 3.5; banner('HALF TIME', `${TEAMS[0].short} ${game.score[0]} · ${game.score[1]} ${TEAMS[1].short}`); }
       else {
         game.state = 'full';
-        const [a, b] = game.score, res = a > b ? `${TEAMS[0].short} WIN` : a < b ? `${TEAMS[1].short} WIN` : 'DRAW';
-        banner(res, `${a} · ${b} · ${league.on ? 'TAP OR ENTER FOR THE MATCH REPORT' : 'PRESS ENTER FOR A REMATCH'}`);
+        celebrateFull();
         if (league.on) finishLeagueMatch();
       }
     }
@@ -2458,7 +2747,7 @@ function step(dt) {
   for (const p of players) {
     if (!p.up) continue;
     if (active) { if (p === human.p && !human.auto) humanStep(p, dt); else aiStep(p, dt, ctx); }
-    else if (game.state !== 'kickoff') steer(p, 0, 0, 1, dt);
+    else if (game.state !== 'kickoff') celebMove(p, dt);
   }
   if (game.state !== 'kickoff' && game.state !== 'menu') for (const p of players) stepPlayer(p, dt);
   separate();
@@ -2466,7 +2755,7 @@ function step(dt) {
   stepBall(dt);
   if (active) ballContacts();
   toysStep(dt, active);
-  stepBlood(dt); stepGibs(dt);
+  stepBlood(dt); stepGibs(dt); stepCeleb(dt);
   input.pressA = false; input.throwReleased = false; input.swap = false;
 }
 
@@ -2495,6 +2784,7 @@ function updateCamera(dt) {
   // hard guarantee: the ball never drifts out of the side of the frame
   const keepX = visW * 0.6;
   camFocus.x = clamp(camFocus.x, f.x - keepX, f.x + keepX);
+  if (celebCamera(dt)) return;
   const sh = game.shake * 0.3;
   camera.position.set(camFocus.x + rand(-sh, sh), h + rand(-sh, sh), camFocus.z + back);
   camera.lookAt(camFocus.x, 0, camFocus.z - 1.5);
@@ -2527,11 +2817,12 @@ function animatePlayer(p, dt) {
     P.armL.rotation.x = -0.4; P.armR.rotation.x = 0.5; P.armL.rotation.z = -0.9; P.armR.rotation.z = 0.9;
     P.legL.rotation.x = 0.25; P.legR.rotation.x = -0.25;
   }
+  celebPose(p);
   hbUpdate(p);
 }
 function hbUpdate(p) {
   const m = p.m;
-  m.hb.visible = p.state !== 'dead' && game.state !== 'menu';
+  m.hb.visible = p.state !== 'dead' && game.state !== 'menu' && !celeb.on;
   m.hb.quaternion.copy(camera.quaternion);
   m.fill.scale.x = Math.max(0.001, p.health / 100);
   m.fill.material.color.setHex(p.health > 40 ? TEAMS[p.team].trim : 0xff2a1a);
@@ -2563,6 +2854,7 @@ function render(dt) {
     marker.scale.setScalar(1 + human.flash);
   }
   toysRender(dt);
+  celebRender(dt);
   launcher.material.emissiveIntensity += (0.4 - launcher.material.emissiveIntensity) * Math.min(1, dt * 2);
   bpAttr.needsUpdate = true;
   if (decalsDirty) { decals.instanceMatrix.needsUpdate = true; if (decals.instanceColor) decals.instanceColor.needsUpdate = true; decalsDirty = false; }
@@ -2609,7 +2901,7 @@ function setPaused(on) {
   on = !!on && PAUSABLE.includes(game.state);
   if (on === game.paused) return;
   game.paused = on;
-  $('pause').hidden = !on;
+  $('pause').hidden = !on; document.body.classList.toggle('paused', on);
   keys.clear(); input.throwHeld = false; input.pressA = false; input.swap = false; input.tx = input.tz = 0;
   if (audio.ctx) { if (on) audio.ctx.suspend(); else audio.ctx.resume(); }
 }
@@ -2617,6 +2909,8 @@ $('pauseBtn').addEventListener('click', () => setPaused(true));
 $('resumeBtn').addEventListener('click', () => setPaused(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 function toggleGore() { game.gore = !game.gore; $('goreState').textContent = game.gore ? 'ON' : 'OFF'; feed(game.gore ? 'GORE ON' : 'GORE OFF'); }
+// don't let a button still being mashed at the whistle skip the full-time show
+const fullReady = () => game.state === 'full' && (!celeb.on || celeb.rt > 1.4);
 const THROW_KEYS = ['KeyJ', 'KeyK'];
 window.addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -2628,8 +2922,8 @@ window.addEventListener('keydown', e => {
   if (THROW_KEYS.includes(e.code)) input.throwHeld = true;
   if (e.code === 'Enter' && sheetOpen) kickOff();
   else if (e.code === 'Enter' && League.ui.isOpen()) League.ui.onEnter();
-  else if (e.code === 'Enter' && game.state === 'full' && league.on) showReport();
-  else if (e.code === 'Enter' && game.state === 'full') showSheet();
+  else if (e.code === 'Enter' && fullReady() && league.on) showReport();
+  else if (e.code === 'Enter' && fullReady()) showSheet();
   else if (e.code === 'Enter' && game.state === 'menu' && !hud.menu.hidden) openLeague();
   else if (e.code === 'KeyQ' && game.state === 'menu' && !hud.menu.hidden) showSheet();
   if (e.code === 'KeyG') toggleGore();
@@ -2648,7 +2942,7 @@ $('wipeBtn').addEventListener('click', wipeCareer);
 League.ui.bind({ play: leagueSheet, menu: backToMenu });
 menuCareer();
 $('kickBtn').addEventListener('click', () => kickOff());
-renderer.domElement.addEventListener('pointerdown', () => { if (game.state === 'full' && !sheetOpen && !League.ui.isOpen()) { if (league.on) showReport(); else showSheet(); } });
+renderer.domElement.addEventListener('pointerdown', () => { if (fullReady() && !sheetOpen && !League.ui.isOpen()) { if (league.on) showReport(); else showSheet(); } });
 
 // touch controls
 {
@@ -2673,7 +2967,7 @@ renderer.domElement.addEventListener('pointerdown', () => { if (game.state === '
 }
 
 // expose a tiny hook for automated tests
-window.__ironball = { game, players, ball, human, audio, startMatch, step, setPaused, knockDown, kill, showSheet, kickOff, rollSquads, league, openLeague, leagueSheet, showReport, backToMenu, League, house };
+window.__ironball = { game, players, ball, human, audio, startMatch, step, setPaused, knockDown, kill, showSheet, kickOff, rollSquads, league, openLeague, leagueSheet, showReport, backToMenu, League, house, celeb, scoreGoal, render, matchTally };
 })();
 </script>
 </body>
